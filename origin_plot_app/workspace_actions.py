@@ -44,6 +44,7 @@ SHORTCUTS = [
     ("Z", "Zoom mode on the graph (drag a box)", lambda w: w.modes.button(0).click()),
     ("P", "Pan mode on the graph", lambda w: w.modes.button(1).click()),
     ("S", "Select-range mode on the graph", lambda w: w.modes.button(2).click()),
+    ("A", "Zoom area: choose or move the shaded zoomed part by dragging on the graph", lambda w: w.modes.button(3).click()),
     ("Ctrl+I", "Integrate the selected range", "integrate"),
     ("Ctrl+L", "Label the peaks of the ticked graphs (positions)", lambda w: w.tools.labels_auto({"n": 8, "prom": 5, "digits": 4})),
     ("Ctrl+G", "Stack the ticked graphs (your group)", lambda w: w.group_ticked("stack")),
@@ -595,7 +596,7 @@ def menu_canvas(self, pos):
     if hasattr(self, "ribbon"):                                  # what is under the pointer first: edit it here
         self.ribbon.menu_items(m, pos)
     m.addAction("Reset axes (double click, Ctrl+R)", self.reset_axes)
-    for i, t in enumerate(("Zoom (Z)", "Pan (P)", "Select range (S)")):
+    for i, t in enumerate(("Zoom (Z)", "Pan (P)", "Select range (S)", "Zoom area: choose or move the shaded part (A)")):
         m.addAction(t, lambda i=i: self.modes.button(i).click())
     if self.sel is not None:
         m.addAction(f"Integrate {self.sel[0]:.4g} to {self.sel[1]:.4g} (Ctrl+I)", self.integrate)

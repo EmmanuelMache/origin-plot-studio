@@ -1355,7 +1355,7 @@ class Tools:
         if not its:
             m = "Tick the graphs (or show one) first."
         else:
-            nums = re.findall(r"-?\d+(?:[.,]\d+)?", rng_text or "")
+            nums = re.findall(r"(?<![\d.,])-?\d+(?:[.,]\d+)?", rng_text or "")
             rng = sorted(float(v.replace(",", ".")) for v in nums[:2]) if len(nums) >= 2 and mode == 0 else None
             n_in = 0
             for it in its:

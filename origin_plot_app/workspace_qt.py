@@ -1199,9 +1199,11 @@ class Workspace(QMainWindow):
         tools = QHBoxLayout()
         self.modes = QButtonGroup(self)
         self.modes.setExclusive(False)
-        for i, label in enumerate(("Zoom", "Pan", "Select range")):
+        for i, label in enumerate(("Zoom", "Pan", "Select range", "Zoom area")):
             b = QPushButton(label)
             b.setCheckable(True)
+            if i == 3: b.setToolTip("Choose the shaded zoomed part yourself: drag across a graph over the part to zoom, or drag the grey band sideways to move it (A).\n"
+                                    "A figure of a workbook: the panel you drag in - or every panel, with 'All panels' chosen in the Panel row.")
             b.clicked.connect(lambda on, i=i: self.set_mode(i, on))
             self.modes.addButton(b, i)
             tools.addWidget(b)
@@ -1781,9 +1783,11 @@ class Workspace(QMainWindow):
         self.show_item(self.list.currentRow())
 
     def set_mode(self, i, on):
-        for j in range(3):
+        for j in range(len(self.modes.buttons())):
             if j != i:
                 self.modes.button(j).setChecked(False)
+        rb_ = getattr(self, "ribbon", None)
+        if rb_ is not None and hasattr(rb_, "zoom_area_mode"): rb_.zoom_area_mode(bool(on and i == 3))      # Zoom area: on only with its own button
         if self.navtb.mode:                                   # leave matplotlib's zoom/pan mode first
             (self.navtb.zoom if "rect" in str(self.navtb.mode) else self.navtb.pan)()      # "zoom rect" or "pan/zoom"
         for s_ in getattr(self, "spans", []) or ([self.span] if self.span is not None else []):

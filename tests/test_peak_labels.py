@@ -185,6 +185,46 @@ sp.preview_figure(cit.spec, _Fig(figsize=(7.2, 5.2)), 1.5, 1.5); n1 = nd[0]; sp.
 sp.preview_figure(cit.spec, _Fig(figsize=(7.2, 5.2)), 3.0, 3.0); n3 = nd[0]; sp.preview_figure(cit.spec, _Fig(figsize=(7.2, 5.2)), 1.5, 1.5); pf.draw_figure = real_df2
 check("the kept picture is used while nothing changes, and drawn again when Curve / Axis change", n2 == n1 and n3 == n2 + 1, (n1, n2, n3))
 
+# ---------------------------------------------------------------- Zoom area: choose or move the shaded zoomed part with the mouse
+from matplotlib.backend_bases import MouseEvent as _ME
+def insets(it): f_ = sp.composed_draw(it.spec); return [len(a.child_axes) for a in f_.axes if a.get_title(loc="left")], f_
+def _za_events(xs, key=None):
+    """press at xs[0], move to each next x, release at the last (2θ values), in panel 'key' of a workbook figure (or the graph on show)."""
+    ax_ = w.fig.axes[0]; out = []
+    for k_, (nm, xv) in enumerate([("button_press_event", xs[0])] + [("motion_notify_event", v) for v in xs[1:]] + [("button_release_event", xs[-1])]):
+        if key is not None:
+            g = next(g_ for g_ in ax_._composed_geom if g_[0] == key); x0, y0, x1, y1, xl = g[1:]; H_, W_ = ax_._img_shape[:2]
+            fx = x0 + (xv - xl[0]) / (xl[1] - xl[0]) * (x1 - x0); fy = y1 - 0.2 * (y1 - y0); px, py = ax_.transData.transform((fx * W_ - 0.5, (1 - fy) * H_ - 0.5))
+        else:
+            ma = w.main_axes()[0]; px, py = ma.transData.transform((xv, sum(ma.get_ylim()) / 2))
+        w.canvas.callbacks.process(nm, _ME(nm, w.canvas, px, py, button=1))
+    app.processEvents()
+shown(cit); w.panel_combo.setCurrentText("(a)"); app.processEvents()
+check("'Zoom area' is a mode beside Zoom / Pan / Select range (A)", w.modes.button(3).text() == "Zoom area")
+w.modes.button(3).click(); app.processEvents()
+check("... on: the figure of a workbook knows where each of its panels lies on its picture", sorted(g_[0] for g_ in w.fig.axes[0]._composed_geom) == ["(a)", "(b)", "(c)"])
+_za_events([20.0, 22.0, 24.0], "(a)")
+check("drag across panel (a) from 20 to 24: that panel gets a zoomed part of 20-24 with its shaded band (it had none)", (fmt(cit).get("panels") or {}).get("(a)", {}).get("zoom_xlim") == [20.0, 24.0]
+      and sp.composed_zoomable(cit, "(a)") == ("addable", True) and insets(cit)[0] == [1, 0, 0], fmt(cit))
+_za_events([22.0, 25.0, 28.0], "(a)")
+check("drag inside the grey band (at 22 to 28): the band moves by 6 and keeps its width (26-30)", (fmt(cit).get("panels") or {}).get("(a)", {}).get("zoom_xlim") == [26.0, 30.0], fmt(cit))
+n_und = len(rb.undo_st.get(id(cit), [])); _za_events([33.0, 33.0], "(b)")
+check("a plain click changes nothing", len(rb.undo_st.get(id(cit), [])) == n_und and not (fmt(cit).get("panels") or {}).get("(b)"))
+w.panel_combo.setCurrentText("All panels"); app.processEvents(); _za_events([30.0, 32.0, 34.0], "(b)")
+check("with 'All panels' chosen in the Panel row: the range dragged in one panel goes to every panel", all((fmt(cit).get("panels") or {}).get(k_, {}).get("zoom_xlim") == [30.0, 34.0] for k_ in ("(a)", "(b)", "(c)")), fmt(cit))
+rb.undo(); app.processEvents()
+check("... Undo (Ctrl+Z) takes that step back", (fmt(cit).get("panels") or {}).get("(a)", {}).get("zoom_xlim") == [26.0, 30.0])
+import types as _ty
+h_ = rb.hit(_ty.SimpleNamespace(x=w.fig.axes[0].transData.transform(((lambda g: ((g[1] + g[3]) / 2) * w.fig.axes[0]._img_shape[1])(next(g_ for g_ in w.fig.axes[0]._composed_geom if g_[0] == "(c)")),
+                                                                    (lambda g: (1 - (g[2] + g[4]) / 2) * w.fig.axes[0]._img_shape[0])(next(g_ for g_ in w.fig.axes[0]._composed_geom if g_[0] == "(c)"))))[0],
+                                y=w.fig.axes[0].transData.transform(((lambda g: ((g[1] + g[3]) / 2) * w.fig.axes[0]._img_shape[1])(next(g_ for g_ in w.fig.axes[0]._composed_geom if g_[0] == "(c)")),
+                                                                    (lambda g: (1 - (g[2] + g[4]) / 2) * w.fig.axes[0]._img_shape[0])(next(g_ for g_ in w.fig.axes[0]._composed_geom if g_[0] == "(c)"))))[1]))
+check("right click on a panel of the figure's picture finds that panel (its own menu: labels, zoomed part …)", h_ is not None and h_[0] == "panel" and h_[1]._pf_panel_key == "(c)", h_)
+w.modes.button(3).click(); app.processEvents(); cit.fmt = {}; cit.build(w.opt)
+shown(fit); w.modes.button(3).click(); app.processEvents(); _za_events([25.0, 27.0, 29.0])
+check("an ordinary graph (an XRD pattern): drag across it and its zoomed part shows that range", (getattr(fit, "fmt", None) or {}).get("zoom") == [25.0, 29.0] and any((p_.get("inset") or {}).get("xlim") for p_ in fit.spec["panels"]), getattr(fit, "fmt", None))
+w.modes.button(3).click(); app.processEvents(); fit.fmt = {}; fit.build(w.opt, fit.kind)
+
 # ---------------------------------------------------------------- zoomed parts: remove, add, your range
 shown(cit); app.processEvents()
 def insets(it): f_ = sp.composed_draw(it.spec); return [len(a.child_axes) for a in f_.axes if a.get_title(loc="left")], f_

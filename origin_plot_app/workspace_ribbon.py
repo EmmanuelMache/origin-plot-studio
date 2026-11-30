@@ -169,7 +169,7 @@ class Ribbon(QWidget):
         ])
         self._add("Draw", [
             _group("Draw", _big("✍", "Draw freely", "Draw your design with a pen, your finger (touch screen) or the mouse", lambda: self.sketch_pen())),
-            _group("Mouse on the graph", _big("🔍", "Zoom", "Drag a box to zoom (Z)", mode(0)), _big("✋", "Pan", "Drag to move (P)", mode(1)), _big("↔", "Select range", "Drag a 2θ / x range (S)", mode(2)),
+            _group("Mouse on the graph", _big("🔍", "Zoom", "Drag a box to zoom (Z)", mode(0)), _big("✋", "Pan", "Drag to move (P)", mode(1)), _big("↔", "Select range", "Drag a 2θ / x range (S)", mode(2)), _big("▭", "Zoom area", "Choose or move the shaded zoomed part: drag across the graph, or drag the grey band (A)", mode(3)),
                    _big("⤢", "Reset axes", "The whole graph again (double click on it, Ctrl+R)", lambda: w.reset_axes())),
         ])
         self.gallery = QWidget(); gl = QHBoxLayout(self.gallery); gl.setContentsMargins(0, 0, 0, 0); gl.setSpacing(3)
@@ -606,7 +606,7 @@ class Ribbon(QWidget):
         import re
         mode = 1 if mode is None else mode
         t = self.w.xrd_zoom_rng.text() if rng_text is None else rng_text
-        m = re.findall(r"-?\d+(?:[.,]\d+)?", t or "")
+        m = re.findall(r"(?<![\d.,])-?\d+(?:[.,]\d+)?", t or "")            # '27-37' is 27 to 37, not 27 and -37
         rng = sorted(float(v.replace(",", ".")) for v in m[:2]) if len(m) >= 2 and mode == 1 else None
         it0 = self.item()
         if mode == 1 and not rng and it0 is not None and not str(it0.kind).startswith(("XRD", "Fit")):      # other graphs: the busiest part of the curve
@@ -662,6 +662,18 @@ class Ribbon(QWidget):
                         return ("curve", lab, ln)
                 except Exception:
                     pass
+        for ax in fig.axes:                                           # a figure of a workbook shown as its picture: the panel under the pointer, from where the panels lie on it
+            geom = getattr(ax, "_composed_geom", None)
+            if not geom:
+                continue
+            try:
+                xd, yd = ax.transData.inverted().transform((e.x, e.y)); H, W = ax._img_shape[:2]; fx = (xd + 0.5) / W; fy = 1.0 - (yd + 0.5) / H
+                for key, x0, y0, x1, y1, _xl in geom:
+                    if x0 <= fx <= x1 and y0 <= fy <= y1:
+                        import types as _types
+                        return ("panel", _types.SimpleNamespace(_pf_panel_key=key))
+            except Exception:
+                pass
         for ax in fig.axes:                                           # one panel of a composed figure (Fig_C, Fig_D ...): anywhere inside it, not just its border
             if not hasattr(ax, "_pf_panel_key"):
                 continue
@@ -759,6 +771,123 @@ class Ribbon(QWidget):
                 if abs(q[0] - x) < 1e-9 + 1e-9 * abs(x) and abs(q[1] - y) <= tol and str(q[2]) == art.get_text():
                     return f"{pi}|name|{q[2]}"
         return None
+
+    # ---- Zoom area: choose the shaded zoomed part, or move it, with the mouse
+    def zoom_area_mode(self, on):
+        c = self.w.canvas
+        for cid in getattr(self, "_za_cids", []):
+            c.mpl_disconnect(cid)
+        self._za_cids = []; self._za = None; self._za_clear()
+        if on:
+            self._za_cids = [c.mpl_connect("button_press_event", self._za_press), c.mpl_connect("motion_notify_event", self._za_move),
+                             c.mpl_connect("button_release_event", self._za_release)]
+            self._say("Zoom area: drag across a graph over the part you want shaded and zoomed, or drag the grey band to move it. "
+                      "A figure of a workbook: the panel you drag in (with 'All panels' in the Panel row: every panel).")
+
+    def _za_where(self, e):
+        """(kind, panel key, x, axes, geometry): what the mouse is over - 'composed' (a panel of a workbook figure, its
+        picture) or 'graph' (a graph drawn in the window) - and the x value under it."""
+        it = self.item(); ax = getattr(e, "inaxes", None)
+        if it is None or ax is None or e.xdata is None:
+            return None
+        geom = getattr(ax, "_composed_geom", None)
+        if geom is not None:
+            H, W = ax._img_shape[:2]; fx = (float(e.xdata) + 0.5) / W; fy = 1.0 - (float(e.ydata) + 0.5) / H
+            for key, x0, y0, x1, y1, xl in geom:
+                if x0 <= fx <= x1 and y0 <= fy <= y1:
+                    return ("composed", key, xl[0] + (fx - x0) / max(1e-12, x1 - x0) * (xl[1] - xl[0]), ax, (x0, y0, x1, y1, xl))
+            return None
+        if getattr(it, "kind", "") == sp.COMPOSED_KIND or ax not in self.w.main_axes():
+            return None
+        return ("graph", None, float(e.xdata), ax, None)
+
+    def _za_current(self, w_):
+        """The range of the zoomed part there now, or None."""
+        it = self.item()
+        if w_[0] == "composed":
+            kind, now = sp.composed_zoomable(it, w_[1])
+            return sp.composed_panel_value(it, w_[1], "zoom_xlim", None) if kind and now else None
+        f = getattr(it, "fmt", None) or {}
+        if f.get("zoom_off"): return None
+        if f.get("zoom"): return list(f["zoom"])
+        for p_ in (it.spec.get("panels") or []):
+            if (p_.get("inset") or {}).get("xlim"): return list(p_["inset"]["xlim"])
+        return None
+
+    def _za_press(self, e):
+        if getattr(e, "button", 1) != 1:
+            return None
+        w_ = self._za_where(e)
+        if w_ is None:
+            return None
+        zr = self._za_current(w_); x = w_[2]
+        move = bool(zr) and min(zr) <= x <= max(zr)
+        self._za = {"where": w_, "x0": x, "x1": x, "move": move, "zr": sorted(float(v) for v in zr) if zr else None}
+        self._za_show()
+        return "move" if move else "new"
+
+    def _za_range(self, z=None):
+        z = z if z is not None else self._za
+        if z is None: return None
+        if z["move"]:
+            d = z["x1"] - z["x0"]; return [z["zr"][0] + d, z["zr"][1] + d]
+        return sorted([z["x0"], z["x1"]])
+
+    def _za_move(self, e):
+        z = getattr(self, "_za", None)
+        if not z or e.xdata is None or e.inaxes is not z["where"][3]:
+            return None
+        w_ = z["where"]
+        if w_[0] == "composed":
+            H, W = w_[3]._img_shape[:2]; x0, y0, x1, y1, xl = w_[4]; fx = (float(e.xdata) + 0.5) / W
+            z["x1"] = xl[0] + (fx - x0) / max(1e-12, x1 - x0) * (xl[1] - xl[0])
+        else:
+            z["x1"] = float(e.xdata)
+        self._za_show()
+
+    def _za_clear(self):
+        for a in getattr(self, "_za_art", []) or []:
+            try: a.remove()
+            except Exception: pass
+        self._za_art = []
+
+    def _za_show(self):
+        """The band you are choosing, shown while you drag (the figure is drawn when you let go)."""
+        self._za_clear(); rng = self._za_range()
+        if not rng: return
+        w_ = self._za["where"]; ax = w_[3]
+        if w_[0] == "composed":
+            from matplotlib.patches import Rectangle
+            H, W = ax._img_shape[:2]; x0, y0, x1, y1, xl = w_[4]
+            px = lambda v: ((v - xl[0]) / (xl[1] - xl[0]) * (x1 - x0) + x0) * W - 0.5
+            a_, b_ = sorted((px(rng[0]), px(rng[1]))); top = (1 - y1) * H - 0.5; bot = (1 - y0) * H - 0.5
+            r = Rectangle((a_, top), max(1.0, b_ - a_), bot - top, facecolor="#1766d8", alpha=0.18, edgecolor="#1766d8", lw=1.0, zorder=20); ax.add_patch(r); self._za_art = [r]
+        else:
+            self._za_art = [ax.axvspan(min(rng), max(rng), color="#1766d8", alpha=0.18, zorder=20)]
+        self.w.canvas.draw_idle()
+
+    def _za_release(self, e):
+        z = getattr(self, "_za", None); self._za = None
+        if not z:
+            return None
+        rng = self._za_range(z); self._za_clear(); w_ = z["where"]
+        if not rng or (not z["move"] and abs(rng[1] - rng[0]) < 1e-9) or (z["move"] and abs(z["x1"] - z["x0"]) < 1e-9):
+            self.w.canvas.draw_idle(); return None                    # a plain click: nothing changes
+        if w_[0] == "composed":
+            xl = sorted(w_[4][4]); width = rng[1] - rng[0]
+            if not z["move"] and width < 0.02 * (xl[1] - xl[0]):
+                self.w.canvas.draw_idle(); return self._say("That part is too narrow to zoom into: drag across a wider part.")
+            if z["move"]:                                             # moved: it stays inside the graph
+                if rng[0] < xl[0]: rng = [xl[0], xl[0] + width]
+                if rng[1] > xl[1]: rng = [xl[1] - width, xl[1]]
+            rng = [round(float(max(xl[0], rng[0])), 2), round(float(min(xl[1], rng[1])), 2)]
+            key = ALL_PANELS if self.w.panel_combo.isVisible() and self.panel_key() == ALL_PANELS else w_[1]
+            r = self.set_panel_zoom(True, key, rng=rng)
+            self._say(f"Zoomed part {rng[0]:g}-{rng[1]:g}" + (" in every panel" if key == ALL_PANELS else f" in panel {w_[1]}") + ". Undo: Ctrl+Z.")
+            return r
+        r = self.set_zoom(1, f"{min(rng):.4g}-{max(rng):.4g}")
+        self.xrd_bar()
+        return r
 
     def on_motion(self, e):
         ld = getattr(self, "_ldrag", None)
@@ -1332,7 +1461,7 @@ class EditDialog(QDialog):
             lk = LOOKS[self.l_look.currentIndex() - 1][2] or {}
             f["text"] = copy.deepcopy(lk.get("text")) if lk else None; f["axis"] = copy.deepcopy(lk.get("axis")) if lk else None; f["lines"] = copy.deepcopy(lk.get("lines")) if lk else None
         if str(getattr(self.it, "kind", "")).startswith(("XRD", "Fit")):
-            m_ = _re.findall(r"-?\d+(?:[.,]\d+)?", self.l_zr.text() or "")
+            m_ = _re.findall(r"(?<![\d.,])-?\d+(?:[.,]\d+)?", self.l_zr.text() or "")
             rng = sorted(float(v_.replace(",", ".")) for v_ in m_[:2]) if len(m_) >= 2 and self.l_zoom.currentIndex() == 1 else None
             f["zoom_off"] = True if self.l_zoom.currentIndex() == 2 else None
             f["zoom_on"] = True if self.l_zoom.currentIndex() == 1 and not rng else None

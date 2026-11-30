@@ -46,7 +46,7 @@ def apply_style():
                                 "axes.unicode_minus": True, "savefig.facecolor": "white", "figure.facecolor": "white", "lines.solid_capstyle": "round", "lines.solid_joinstyle": "round",
                                 "text.color": "black", "axes.labelcolor": "black", "xtick.color": "black", "ytick.color": "black", "axes.edgecolor": "black"})
 NAVY = (0, 0, 139)
-VERSION = "5.59.11"
+VERSION = "5.59.12"
 PROVENANCE_VERSION = "v5.15.0"          # the version written into the provenance file of every figure
 
 class Cancelled(Exception):
@@ -3115,7 +3115,7 @@ def _composed_slot(spec):
     that has not changed shows it at once. A change always builds a new spec, so nothing stale is ever shown."""
     k = id(spec); e = _COMPOSED_KEEP.get(k)
     if e is None or e[0] is not spec:
-        e = [spec, None, None, None]; _COMPOSED_KEEP[k] = e
+        e = [spec, None, None, None, None]; _COMPOSED_KEEP[k] = e
         while len(_COMPOSED_KEEP) > COMPOSED_KEEP_MAX: _COMPOSED_KEEP.popitem(last=False)
     else: _COMPOSED_KEEP.move_to_end(k)
     return e
@@ -3162,6 +3162,21 @@ def _composed_look(fig, curve_w, axis_w):
     try: apply_look(fig)
     finally: LOOK["font_scale"] = scale
     return fig
+
+
+def composed_geometry(fig):
+    """[(panel key, x0, y0, x1, y1, (xmin, xmax))]: where each panel of a drawn workbook figure lies, as fractions of the
+    figure (all its rows: fit, difference, tick rows), and the x range of its main graph - to turn a point of its picture
+    into a value of x."""
+    out = {}
+    for ax in fig.axes:
+        k = getattr(ax, "_pf_panel_key", None)
+        if k is None or not ax.get_visible(): continue
+        b = ax.get_position(); g = out.get(k)
+        if g is None: out[k] = [b.x0, b.y0, b.x1, b.y1, tuple(float(v) for v in ax.get_xlim()), b.height]; continue
+        if b.height > g[5]: g[0], g[2], g[4], g[5] = b.x0, b.x1, tuple(float(v) for v in ax.get_xlim()), b.height      # the tallest axes (the fit) gives x
+        g[1] = min(g[1], b.y0); g[3] = max(g[3], b.y1)
+    return [(k, g[0], g[1], g[2], g[3], g[4]) for k, g in out.items()]
 
 
 def composed_draw(spec, curve_w=None, axis_w=None):
@@ -4316,10 +4331,13 @@ def preview_figure(spec, fig=None, curve_w=1.5, axis_w=1.5, keep_aspect=False):
             if slot[1] is not None and getattr(slot[1], "_look_key", None) != key: slot[1] = None
             if slot[2] is None:
                 src = slot[1] if slot[1] is not None else composed_draw(spec, curve_w, axis_w); slot[1] = None; slot[3] = key
+                try: slot[4] = composed_geometry(src)
+                except Exception: slot[4] = None
                 buf = io.BytesIO(); src.savefig(buf, format="png", dpi=150, facecolor="white"); slot[2] = buf.getvalue()      # kept compressed; read again when shown
             img = (mpimg.imread(io.BytesIO(slot[2]), format="png") * 255).round().astype(np.uint8); W, H = fig.get_size_inches(); r = (img.shape[1] / img.shape[0]) / (W / H)
             w_, h_ = (1.0, 1.0 / r) if r >= 1 else (r, 1.0)
             ax = fig.add_axes([(1 - w_) / 2, (1 - h_) / 2, w_, h_]); ax.imshow(img, interpolation="antialiased"); ax.axis("off")
+            ax._composed_geom = slot[4] or []; ax._img_shape = img.shape          # where each panel lies on the picture, and its x range: the mouse can work on the picture (Zoom area, right click)
         except Exception as e:
             fig.text(0.5, 0.5, f"This figure could not be drawn:\n{type(e).__name__}: {str(e)[:160]}", ha="center", va="center", wrap=True, color="#8B1E28")
         return fig

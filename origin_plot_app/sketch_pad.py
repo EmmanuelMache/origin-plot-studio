@@ -366,7 +366,7 @@ def apply_design(w, design, zoom_text=""):
     zoom = None
     if zoom_text.strip():
         import re
-        m = re.findall(r"-?\d+(?:[.,]\d+)?", zoom_text)
+        m = re.findall(r"(?<![\d.,])-?\d+(?:[.,]\d+)?", zoom_text)
         if len(m) >= 2:
             zoom = sorted(float(v.replace(",", ".")) for v in m[:2])
     out = []

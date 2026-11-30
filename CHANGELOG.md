@@ -2,6 +2,15 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.12
+
+* **New: choose the shaded zoomed part with the mouse - "Zoom area"** (a fourth button beside Zoom / Pan / Select range, key **A**, also in the right-click menu and the ribbon). With it on:
+  * **drag across a graph** over the part you want shaded and zoomed: that range becomes the zoomed part (a panel without a zoom gets one);
+  * **drag inside the grey band** to move it sideways - it keeps its width and stays inside the graph;
+  * in a figure of a workbook it is the panel you drag in; with **All panels** chosen in the Panel row, every panel takes the range. A band shows where you are while you drag; the figure is drawn when you let go. Each change is one step for Ctrl+Z.
+* Right click on a panel of a workbook figure now finds that panel on the picture shown in Workspace (its menu: peak labels, zoomed part, …).
+* Fixed: a range typed as "27-37" in the zoom boxes (Zoomed part of an XRD graph, Edit this graph, the batch zoom of Tools, the sketch pad) was read as 27 and -37.
+
 ## 5.59.11
 
 * **Clearer lines: black where they were grey, a little heavier - easy to see, not too bold.**

@@ -162,7 +162,7 @@ Checked on the merged code. "Test" names the automated check; where there is non
 
 Everything the app did before, on the merged code:
 
-* All 50 test files: 2 569 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
+* All 50 test files: 2 578 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
 * **Commands, menus, shortcuts:** an inventory of the merged window against the window of 5.56.0 — no entry of the File, View, Tools or Help menu is missing (30 / 45 / 27 / 9 entries), none of the 33 keyboard shortcuts, and no command of the command search except the five that were buttons of the old Start here page and have a renamed equivalent.
 * **The app's own update check** (`self_update.check`, merged against 5.56.0): the same Origin commands for 10 of 10 example files; no program file of 5.56.0 is missing.
 
@@ -234,6 +234,14 @@ Tested in `tests/test_workbook_editing.py` (76 checks), `tests/test_workspace_ac
 3. Send to PowerPoint / Word through Windows automation into the open presentation or document, with the file route as fall-back. **Not run against PowerPoint or Word** - there is neither here; the calls are checked against stand-ins that record them.
 4. Each graph of a multi-graph figure for itself: Select range, the calculation on a selection, Reset axes. Zoom and Pan already acted on the graph under the mouse; graphs that share an x axis by design (stacked panels) still move together in x.
 5. Analysis: Delete on the file list; Remove carries through the app.
+
+### Zoom area with the mouse, 5.59.12
+
+Tested in `tests/test_peak_labels.py` (85 checks, 9 new).
+
+1. `workspace_qt`: a fourth mode button 'Zoom area' (`modes.button(3)`, key A); `set_mode` calls `ribbon.zoom_area_mode(on)`.
+2. `workspace_ribbon`: `_za_press` / `_za_move` / `_za_release` - a new range, or the band moved by the drag (width kept, inside the x range); a workbook figure through `set_panel_zoom(True, key or ALL_PANELS, rng=)`, an ordinary graph through `set_zoom(1, "a-b")`. `_za_where` turns the mouse on a figure's picture into (panel, x) with `smart_plots.composed_geometry` (where each panel lies, kept with the picture as `ax._composed_geom`); `hit()` uses it for right clicks.
+3. The number parsers of zoom ranges (`set_zoom`, Edit dialog, Tools batch zoom, sketch pad) read '27-37' as 27 to 37.
 
 ### Clearer lines, 5.59.11
 
