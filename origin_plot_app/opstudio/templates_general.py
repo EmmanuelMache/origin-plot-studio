@@ -94,10 +94,10 @@ def demo_lolli():
 def draw_lolli(d, st, p):
     fig, ax = new_fig(st); y = np.arange(len(d["categories"])); c1, c2 = st["palette"]["series"][1], st["palette"]["series"][2]
     if p["dumbbell"] and d.get("values2") is not None:
-        ax.hlines(y, d["values2"], d["values"], color="#999999", lw=1.5)
+        ax.hlines(y, d["values2"], d["values"], color="#000000", lw=1.5)
         ax.plot(d["values2"], y, "o", color=c2, label=d["names"][0]); ax.plot(d["values"], y, "o", color=c1, label=d["names"][1]); ax.legend()
     else:
-        ax.hlines(y, 0, d["values"], color="#999999"); ax.plot(d["values"], y, "o", color=c1)
+        ax.hlines(y, 0, d["values"], color="#000000"); ax.plot(d["values"], y, "o", color=c1)
     ax.set_yticks(y); ax.set_yticklabels(d["categories"]); ax.set_xlabel(d["x_label"]); finish(ax, st); ax.yaxis.set_minor_locator(plt.NullLocator())
     return fig
 
@@ -406,7 +406,7 @@ def demo_amp():
           ["pastes", "gels", "polymers"], ["LVE limit, crossover strain"])
 def draw_amp(d, st, p):
     fig, ax = new_fig(st); x = d["x"]; ax.loglog(x, d["Gp"], "-o", ms=3, color="#1F77B4", mfc="#1F77B4", label="G′"); ax.loglog(x, d["Gpp"], "-s", ms=3, color="#D62728", mfc="white", label="G″")
-    i = np.argmax(d["Gp"] < d["Gp"][0] * (1 - p["lve_drop"])); ax.axvline(x[i], color="#555555", ls=":", lw=0.8); ax.text(x[i], ax.get_ylim()[0] * 1.5, " LVE limit", fontsize=6.5)
+    i = np.argmax(d["Gp"] < d["Gp"][0] * (1 - p["lve_drop"])); ax.axvline(x[i], color="#000000", ls=":", lw=0.8); ax.text(x[i], ax.get_ylim()[0] * 1.5, " LVE limit", fontsize=6.5)
     j = np.argmax(d["Gp"] < d["Gpp"])
     if j:
         ax.plot(x[j], d["Gp"][j], "k*", ms=8, label=f"Crossover γ ≈ {x[j]:.2g} %")
@@ -520,7 +520,7 @@ def draw_roc(d, st, p):
         th = np.sort(np.unique(q["s"]))[::-1]; P = d["truth"].sum(); N = len(d["truth"]) - P
         tpr = np.r_[0, [((q["s"] >= t) & (d["truth"] == 1)).sum() / P for t in th]]; fpr = np.r_[0, [((q["s"] >= t) & (d["truth"] == 0)).sum() / N for t in th]]
         ax.plot(fpr, tpr, color=c, label=f"{q['name']} (AUC = {_trapz(tpr, fpr):.2f})")
-    ax.plot([0, 1], [0, 1], ":", color="#888888"); ax.set_aspect("equal"); ax.set_xlabel("False positive rate"); ax.set_ylabel("True positive rate"); ax.legend(loc="lower right"); finish(ax, st)
+    ax.plot([0, 1], [0, 1], ":", color="#000000"); ax.set_aspect("equal"); ax.set_xlabel("False positive rate"); ax.set_ylabel("True positive rate"); ax.legend(loc="lower right"); finish(ax, st)
     return fig
 
 

@@ -380,7 +380,7 @@ def fig_fits(name, fits, sheets, kinds, labels, rwp, phases, meaning, ncols=None
     W = 175 if nc <= 2 else 260; H = (75 if nc == 1 else 86) * nr + 12
     f = {"name": name, "width_mm": W, "height_mm": H, "layout": {"rows": [1] * nr, "cols": [1] * nc, "hspace": 0.16 if nc == 1 else 0.3, "wspace": 0.16, "bottom_mm": 12}, "panels": panels}
     if nc > 1: f["legend"] = {"where": "below", "rows": 1, "items": [{"label": "Observed", "kind": "markers", "marker": "o", "filled": False, "color": "#000000"},
-                                                                   {"label": "Calculated", "kind": "line", "color": "#CC0000"}, {"label": "Difference", "kind": "line", "color": "#555555"}]}
+                                                                   {"label": "Calculated", "kind": "line", "color": "#CC0000"}, {"label": "Difference", "kind": "line", "color": "#000000"}]}
     return f
 
 

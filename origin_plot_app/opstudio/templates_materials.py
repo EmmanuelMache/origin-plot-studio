@@ -320,12 +320,12 @@ def _riet_block(fig, cell, d, st, p, k, small=False, show_labels=True, legend=Tr
         ins.plot(x[m], calculated[m], color='#C0141E', lw=.7 if dots else .85, ls=calc_ls, marker='o' if options.get('fitted_markers', False) else None, ms=1.2)
         if has_diff:
             lift = np.nanmin(np.r_[observed[m], calculated[m]]) - np.nanmax(np.abs(difference[m]))*1.2
-            ins.plot(x[m], difference[m] + lift, color='#444444', lw=.5)
+            ins.plot(x[m], difference[m] + lift, color='#000000', lw=.5)
         ins.set_xlim(z0, z1); ins.set_yticks([]); ins.tick_params(labelsize=5.5 if small else 6)
         ins.set_title('Zoom of selected region', fontsize=5.5 if small else 6, loc='left', fontweight='normal')
     if has_diff:
-        b = axes['difference']; b.plot(x, difference, color='#444444', lw=.5, label='Difference')
-        b.axhline(0, color='#999999', lw=.4)
+        b = axes['difference']; b.plot(x, difference, color='#000000', lw=.5, label='Difference')
+        b.axhline(0, color='#000000', lw=.4)
         if ylabel: b.set_ylabel('Diff.')
     if has_ticks:
         c = axes['bragg']; cols = _code_colors(d.get('labels'))
@@ -348,7 +348,7 @@ def _draw_rietveld_v1(d, st, p):
     has_ticks = bool(d.get("ticks"))  # no reflection list in the file -> no empty tick panel
     gs = fig.add_gridspec(3 if has_ticks else 2, 1, height_ratios=[4, 1, 1.1] if has_ticks else [4, 1], hspace=0.06)
     a = fig.add_subplot(gs[0]); b = fig.add_subplot(gs[1], sharex=a); c = fig.add_subplot(gs[2], sharex=a) if has_ticks else b
-    a.plot(d["x"], d["obs"], ls="none", marker="o", ms=1.6, mfc="none", mec="#555555", mew=0.4, label="Observed")
+    a.plot(d["x"], d["obs"], ls="none", marker="o", ms=1.6, mfc="none", mec="#000000", mew=0.4, label="Observed")
     a.plot(d["x"], d["calc"], color="#C0141E", lw=0.8, label="Calculated")
     z0, z1 = sorted(p["zoom"]) if p.get("zoom") else (0, 0); x_ = np.asarray(d["x"], float)
     zoom_on = bool(p.get("inset")) and z1 > z0 and np.any((x_ >= z0) & (x_ <= z1))      # unticked, or no data in the window: no band and no inset
@@ -358,11 +358,11 @@ def _draw_rietveld_v1(d, st, p):
     if zoom_on:
         ins = a.inset_axes([0.6, 0.55, 0.38, 0.4])
         m = (d["x"] >= z0) & (d["x"] <= z1)
-        ins.plot(d["x"][m], d["obs"][m], "o", ms=1.5, mfc="none", mec="#555555", mew=0.4)
+        ins.plot(d["x"][m], d["obs"][m], "o", ms=1.5, mfc="none", mec="#000000", mew=0.4)
         ins.plot(d["x"][m], d["calc"][m], color="#C0141E", lw=0.8)
-        ins.plot(d["x"][m], d["diff"][m] - abs(d["diff"]).max() * 1.2, color="#444444", lw=0.5)
+        ins.plot(d["x"][m], d["diff"][m] - abs(d["diff"]).max() * 1.2, color="#000000", lw=0.5)
         ins.set_yticks([]); ins.tick_params(labelsize=6); ins.set_title("Zoom of shaded region", fontsize=6, loc="left", fontweight="normal")
-    b.plot(d["x"], d["diff"], color="#444444", lw=0.5); b.axhline(0, color="#999999", lw=0.4); b.set_ylabel("Diff.")
+    b.plot(d["x"], d["diff"], color="#000000", lw=0.5); b.axhline(0, color="#000000", lw=0.4); b.set_ylabel("Diff.")
     for i, (ph, pos) in enumerate((d.get("ticks") or {}).items()):
         c.plot(pos, [-i] * len(pos), "|", ms=6, color=series_color(st, {"A": "Alite", "B": "Belite", "C": "Aluminate",
                "F": "Ferrite", "P": "Periclase", "R": "Rutile"}.get(ph, ph), i))
@@ -403,8 +403,8 @@ def _draw_rietveld_grid_v1(d, st, p):
     for k, it in enumerate(items):
         g = outer[k // nc, k % nc].subgridspec(2, 1, height_ratios=[3, 1], hspace=0.05)
         a = fig.add_subplot(g[0]); b = fig.add_subplot(g[1], sharex=a)
-        a.plot(it["x"], it["obs"], ".", ms=0.8, color="#777777"); a.plot(it["x"], it["calc"], color="#C0141E", lw=0.5)
-        b.plot(it["x"], it["diff"], color="#444444", lw=0.3)
+        a.plot(it["x"], it["obs"], ".", ms=0.8, color="#000000"); a.plot(it["x"], it["calc"], color="#C0141E", lw=0.5)
+        b.plot(it["x"], it["diff"], color="#000000", lw=0.3)
         a.set_title(f"({'abcdefghij'[k]}) {it['name']}", fontsize=6.5, loc="left")
         plt.setp(a.get_xticklabels(), visible=False)
         for ax in (a, b):
@@ -423,7 +423,7 @@ def _draw_rietveld_grid_v2(d, st, p):
                     legend=False, xlabel=k // nc == nr - 1, ylabel=k % nc == 0)
     from matplotlib.lines import Line2D
     fig.legend(handles=[Line2D([], [], color="#1c232b", label="Observed"), Line2D([], [], color="#C0141E", ls=FIT_DASH, label="Calculated"),
-                        Line2D([], [], color="#444444", label="Difference")], loc="lower center", ncols=3, frameon=False, bbox_to_anchor=(0.5, 0.0))
+                        Line2D([], [], color="#000000", label="Difference")], loc="lower center", ncols=3, frameon=False, bbox_to_anchor=(0.5, 0.0))
     return fig
 
 
@@ -500,7 +500,7 @@ def draw_peak_shift(d, st, p):
         d = {**d, "series": [{**s, "y": s["y"] / np.nanmax(s["y"])} for s in d["series"]]}
     _stack(ax, d, st, {**p, "offset": 0.8})
     for r in d.get("ref_lines", []):
-        ax.axvline(r, color="#888888", ls=":", lw=0.7)
+        ax.axvline(r, color="#000000", ls=":", lw=0.7)
     ax.set_xlabel(d["x_label"]); ax.set_ylabel(d["y_label"]); ax.set_yticks([]); finish(ax, st)
     return fig
 
@@ -1238,7 +1238,7 @@ def draw_ftir(d, st, p):
         ax.axvspan(*d["shade"], color="#9EC5E8", alpha=0.25, lw=0, zorder=0)
     if p.get("band_lines"):
         for b in d.get("bands", []):
-            ax.axvline(b["x"], color="#888888", ls=":", lw=0.7)
+            ax.axvline(b["x"], color="#000000", ls=":", lw=0.7)
             ax.text(b["x"], 1.01, f"{b['label']}, {b['x']}", rotation=90, transform=ax.get_xaxis_transform(), ha="center", va="bottom", fontsize=6)
     xs = np.concatenate([np.asarray(s["x"], float) for s in d["series"]]); ax.set_xlim(float(np.nanmin(xs)), float(np.nanmax(xs)))
     lo_y, hi_y = ax.get_ylim(); ax.set_ylim(lo_y - 0.10 * (hi_y - lo_y), hi_y)             # room for the labels under the lowest spectrum
@@ -1323,7 +1323,7 @@ def draw_nmr(d, st, p):
     a.plot(d["x"], d["obs"], "k", lw=0.8, label="Observed"); a.plot(d["x"], d["fit"], color="#C0141E", lw=0.9, ls=FIT_DASH, label="Fit")
     for i, c in enumerate(d["components"]):
         a.fill_between(d["x"], c["y"], color=st["palette"]["series"][i + 1], alpha=0.35, lw=0, label=c["name"])
-    b.plot(d["x"], d["obs"] - d["fit"], color="#555555", lw=0.5); b.set_ylabel("Res.")
+    b.plot(d["x"], d["obs"] - d["fit"], color="#000000", lw=0.5); b.set_ylabel("Res.")
     if p["reverse_x"]:
         a.set_xlim(max(d["x"]), min(d["x"]))
     a.legend(ncols=2); a.set_ylabel(d["y_label"]); b.set_xlabel(d["x_label"]); finish(a, st); finish(b, st)
@@ -1449,7 +1449,7 @@ def demo_liq():
 def draw_liq(d, st, p):
     fig, ax = new_fig(st); _xy_lines(ax, d, st)
     if p.get("vline"):
-        ax.axvline(p["vline"], color="#888888", ls="--", lw=0.7)
+        ax.axvline(p["vline"], color="#000000", ls="--", lw=0.7)
     ax.set_xlabel(d["x_label"]); ax.set_ylabel(d["y_label"]); ax.legend(); finish(ax, st)
     return fig
 

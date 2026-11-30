@@ -163,6 +163,28 @@ check("... a figure you changed is drawn anew (nothing stale is shown)", len(fv.
 for ik in many: _ = ik
 del many
 
+# ---------------------------------------------------------------- clear lines: black instead of grey, and the Curve / Axis weights of Graph settings
+from matplotlib.colors import to_hex as _hex
+f15 = sp.composed_draw(cit.spec, 1.5, 1.5); f30 = sp.composed_draw(cit.spec, 3.0, 3.0)
+greys = {_hex(l_.get_color()) for a in f15.axes for l_ in a.get_lines() if len(l_.get_xdata()) > 1} & {"#555555", "#9a9a9a", "#8a8a8a", "#333333", "#444444", "#777777", "#999999", "#888888"}
+dif_ax = [a for a in f15.axes if any(len(l_.get_ydata()) == 2 and all(abs(float(v)) < 1e-12 for v in l_.get_ydata()) for l_ in a.get_lines())]      # the rows with a zero line: the difference rows
+dif_ = [l_ for a in dif_ax for l_ in a.get_lines()]
+check("a workbook figure has no grey lines: the difference curve and its zero line are black", not greys and dif_ and all(_hex(l_.get_color()) == "#000000" for l_ in dif_), (greys, [_hex(l_.get_color()) for l_ in dif_]))
+lw15 = [l_.get_linewidth() for l_ in f15.axes[0].get_lines() if len(l_.get_xdata()) > 3]; lw30 = [l_.get_linewidth() for l_ in f30.axes[0].get_lines() if len(l_.get_xdata()) > 3]
+sp15 = list(f15.axes[0].spines.values())[0].get_linewidth(); sp30 = list(f30.axes[0].spines.values())[0].get_linewidth()
+check("the measured curve is 0.8 pt by default (0.6 before), the frame 1.0 pt", lw15 and abs(lw15[0] - 0.8) < 1e-6 and abs(sp15 - 1.0) < 1e-6, (lw15[:2], sp15))
+k_ = 2 ** 0.5
+check("Curve (pt) and Axis (pt) of Graph settings apply to workbook figures too, gently (easy to see, not too bold): 3 pt draws their lines and frame 1.41 times as heavy as 1.5",
+      all(abs(b_ - k_ * a_) < 1e-6 for a_, b_ in zip(lw15, lw30)) and abs(sp30 - k_ * sp15) < 1e-6 and abs(sp.composed_draw(cit.spec, 12.0, 12.0).axes[0].get_lines()[0].get_linewidth() - 1.6 * lw15[0]) < 1e-6, (lw15[:2], lw30[:2], sp15, sp30))
+sp.LOOK["curve_colour"] = "Dark blue"; fcol = sp.composed_draw(cit.spec, 1.5, 1.5); sp.LOOK["curve_colour"] = "Automatic"
+check("... and Line colour too (black curves take the chosen colour; coloured ones keep theirs)", _hex([l_ for l_ in fcol.axes[0].get_lines() if len(l_.get_xdata()) > 3][0].get_color()) == "#00008b")
+real_df2 = pf.draw_figure; nd = [0]
+def counted2(*a, **k): nd[0] += 1; return real_df2(*a, **k)
+pf.draw_figure = counted2
+sp.preview_figure(cit.spec, _Fig(figsize=(7.2, 5.2)), 1.5, 1.5); n1 = nd[0]; sp.preview_figure(cit.spec, _Fig(figsize=(7.2, 5.2)), 1.5, 1.5); n2 = nd[0]
+sp.preview_figure(cit.spec, _Fig(figsize=(7.2, 5.2)), 3.0, 3.0); n3 = nd[0]; sp.preview_figure(cit.spec, _Fig(figsize=(7.2, 5.2)), 1.5, 1.5); pf.draw_figure = real_df2
+check("the kept picture is used while nothing changes, and drawn again when Curve / Axis change", n2 == n1 and n3 == n2 + 1, (n1, n2, n3))
+
 # ---------------------------------------------------------------- zoomed parts: remove, add, your range
 shown(cit); app.processEvents()
 def insets(it): f_ = sp.composed_draw(it.spec); return [len(a.child_axes) for a in f_.axes if a.get_title(loc="left")], f_

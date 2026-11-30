@@ -46,7 +46,7 @@ def apply_style():
                                 "axes.unicode_minus": True, "savefig.facecolor": "white", "figure.facecolor": "white", "lines.solid_capstyle": "round", "lines.solid_joinstyle": "round",
                                 "text.color": "black", "axes.labelcolor": "black", "xtick.color": "black", "ytick.color": "black", "axes.edgecolor": "black"})
 NAVY = (0, 0, 139)
-VERSION = "5.59.10"
+VERSION = "5.59.11"
 PROVENANCE_VERSION = "v5.15.0"          # the version written into the provenance file of every figure
 
 class Cancelled(Exception):
@@ -2888,7 +2888,7 @@ def _standards(sheets):
 
 FITS_SUFFIX = " (with fits)"
 FIT_LEGEND = [{"label": "Observed", "kind": "line", "color": "#000000"}, {"label": "Calculated", "kind": "line", "color": "#CC0000", "ls": "--"},
-              {"label": "Difference", "kind": "line", "color": "#555555"}]
+              {"label": "Difference", "kind": "line", "color": "#000000"}]
 
 
 def fits_version(path, rec, f):
@@ -3115,18 +3115,66 @@ def _composed_slot(spec):
     that has not changed shows it at once. A change always builds a new spec, so nothing stale is ever shown."""
     k = id(spec); e = _COMPOSED_KEEP.get(k)
     if e is None or e[0] is not spec:
-        e = [spec, None, None]; _COMPOSED_KEEP[k] = e
+        e = [spec, None, None, None]; _COMPOSED_KEEP[k] = e
         while len(_COMPOSED_KEEP) > COMPOSED_KEEP_MAX: _COMPOSED_KEEP.popitem(last=False)
     else: _COMPOSED_KEEP.move_to_end(k)
     return e
 
 
-def composed_draw(spec):
-    """The figure of a composed item at its own size (paper_figures.draw_figure), and the notes of the drawing."""
+COMPOSED_WEIGHTS = [1.5, 1.5]          # Curve (pt) and Axis (pt) of Graph settings as last used in the window; 1.5 is the figure as its recipe draws it
+
+
+def composed_look_key(curve_w=None, axis_w=None):
+    """What a drawing of a workbook figure depends on besides the figure itself: the weights and the look settings."""
+    cw = COMPOSED_WEIGHTS[0] if curve_w is None else curve_w; aw = COMPOSED_WEIGHTS[1] if axis_w is None else axis_w
+    return (round(float(cw), 3), round(float(aw), 3), LOOK.get("font_weight"), LOOK.get("text_colour"), LOOK.get("curve_colour"))
+
+
+def _soft_scale(w):
+    """How much heavier the lines of a workbook figure get for a Curve / Axis weight of Graph settings: gently (the square
+    root of w / 1.5, between 0.5 and 1.6) - easy to see, not too bold. 1.5 pt: as the figure's recipe draws them; 3 pt: 1.41 times."""
+    try: return min(1.6, max(0.5, (float(w) / 1.5) ** 0.5))
+    except Exception: return 1.0
+
+
+def _composed_look(fig, curve_w, axis_w):
+    """Graph settings on a figure of a workbook: Curve (pt) and Axis (pt) make its lines heavier or lighter, gently
+    (_soft_scale: 1.5 = as the recipe draws them, 3 = 1.41 times), Line colour / Text colour / Font weight as on every other graph. Text sizes stay: the figure's
+    layout is made for them. Tick rows (the short phase marks) and shaded bands are not lines of data and keep their weight."""
+    from matplotlib.lines import Line2D
+    fc = _soft_scale(curve_w); fa = _soft_scale(axis_w)
+    if abs(fc - 1) > 1e-9 or abs(fa - 1) > 1e-9:
+        for ax in fig.axes:
+            if abs(fc - 1) > 1e-9:
+                for ln in ax.get_lines():
+                    if len(ln.get_xdata()) > 3 and ln.get_linestyle() not in ("None", ""): ln.set_linewidth(ln.get_linewidth() * fc)
+                    elif len(ln.get_xdata()) > 3 and ln.get_marker() not in (None, "None", "", "|", "_"): ln.set_markeredgewidth(ln.get_markeredgewidth() * fc)
+            if abs(fa - 1) > 1e-9:
+                w0 = None
+                for sp_ in ax.spines.values():
+                    w0 = sp_.get_linewidth() if w0 is None else w0; sp_.set_linewidth(sp_.get_linewidth() * fa)
+                if w0 is not None: ax.tick_params(which="both", width=w0 * fa)
+        if abs(fc - 1) > 1e-9:
+            for lg in list(fig.legends) + [a.get_legend() for a in fig.axes if a.get_legend() is not None]:
+                for h in getattr(lg, "legend_handles", None) or getattr(lg, "legendHandles", []) or []:
+                    if isinstance(h, Line2D): h.set_linewidth(h.get_linewidth() * fc)
+    scale = LOOK.get("font_scale", 1.0); LOOK["font_scale"] = 1.0
+    try: apply_look(fig)
+    finally: LOOK["font_scale"] = scale
+    return fig
+
+
+def composed_draw(spec, curve_w=None, axis_w=None):
+    """The figure of a composed item at its own size (paper_figures.draw_figure), and the notes of the drawing - with
+    the line weights and the look of Graph settings (curve_w / axis_w: as last set in the window when not given)."""
     import paper_figures as pf
     path, rec, f = spec["composed"]
     book = pf.Book(spec.get("_working_sheets") or pf.load_sheets(path)); fig = pf.draw_figure(f, book, rec)
     fig.final_mm = (f.get("width_mm", 175), f.get("height_mm", 120)); fig._pf_notes = list(book.notes)
+    cw = COMPOSED_WEIGHTS[0] if curve_w is None else curve_w; aw = COMPOSED_WEIGHTS[1] if axis_w is None else axis_w
+    try: _composed_look(fig, cw, aw)
+    except Exception: pass
+    fig._look_key = composed_look_key(cw, aw)
     return fig
 
 
@@ -4261,10 +4309,13 @@ def preview_figure(spec, fig=None, curve_w=1.5, axis_w=1.5, keep_aspect=False):
     if spec.get("composed"):                                   # a whole figure of a workbook of figures: shown exactly as it is saved
         fig = fig or Figure(figsize=(7.2, 5.2), dpi=100); fig.clear(); _engine(fig, "none")
         try:
+            COMPOSED_WEIGHTS[:] = [float(curve_w), float(axis_w)]; key = composed_look_key(curve_w, axis_w)
             slot = _composed_slot(spec)
             import matplotlib.image as mpimg
+            if slot[2] is not None and slot[3] != key: slot[2] = None                    # weights or look changed: drawn again
+            if slot[1] is not None and getattr(slot[1], "_look_key", None) != key: slot[1] = None
             if slot[2] is None:
-                src = slot[1] if slot[1] is not None else composed_draw(spec); slot[1] = None
+                src = slot[1] if slot[1] is not None else composed_draw(spec, curve_w, axis_w); slot[1] = None; slot[3] = key
                 buf = io.BytesIO(); src.savefig(buf, format="png", dpi=150, facecolor="white"); slot[2] = buf.getvalue()      # kept compressed; read again when shown
             img = (mpimg.imread(io.BytesIO(slot[2]), format="png") * 255).round().astype(np.uint8); W, H = fig.get_size_inches(); r = (img.shape[1] / img.shape[0]) / (W / H)
             w_, h_ = (1.0, 1.0 / r) if r >= 1 else (r, 1.0)
@@ -4327,7 +4378,7 @@ def publication_figure(it, width_mm=None, curve_w=1.5, axis_w=1.5, fs=None, max_
     outline of its final size and its draft caption (the preview of a paper set)."""
     from matplotlib.figure import Figure; from matplotlib.backends.backend_agg import FigureCanvasAgg
     if it.spec.get("composed"):                                   # a figure of a workbook of figures: its own size from the recipe
-        fig = composed_draw(it.spec); return fig
+        fig = composed_draw(it.spec, curve_w, axis_w); return fig            # with the Curve / Axis weights of Graph settings, as in the window
     if it.spec.get("figtype") and TG is not None:                 # gallery graph types: landscape page of their own
         fig = Figure(figsize=(TG.FIG_W, TG.FIG_H), dpi=100); FigureCanvasAgg(fig); TG.draw(it.spec["figtype"], it.spec["_book"], fig); fig.final_mm = (TG.FIG_W * 25.4, TG.FIG_H * 25.4); return fig
     apply_style(); spec = it.spec; W, H, fs = final_size(it, width_mm, max_h_mm, fs); pi = spec.get("page_in"); npan = len(spec["panels"])

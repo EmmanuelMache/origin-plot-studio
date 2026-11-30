@@ -2,6 +2,13 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.11
+
+* **Clearer lines: black where they were grey, a little heavier - easy to see, not too bold.**
+  * Black instead of grey: the difference curve of every fit (its row, the zoomed part and the legend key), the zero line of the difference row, the leader lines from labels to their peaks, notes under a figure, the guide lines of a stack; in the graphs of Analysis also the measured points and differences of the fit templates, residuals, zero lines and reference lines. Grey that tells series or phases apart, and grey fills (bars, shaded bands), stay as they are.
+  * Figures of a workbook: measured curve 0.8 pt (was 0.6), calculated 1.0 pt (0.8), difference 0.7 pt (0.5), frame and ticks 1.0 pt (0.8), leader lines 0.4 pt (0.3).
+  * **Graph settings now act on the figures of a workbook too:** *Curve (pt)* and *Axis (pt)* make their lines heavier or lighter, gently (1.5 = as drawn; 3 = 1.4 times; never more than 1.6 times), and *Line colour*, *Text colour* and *Font weight* apply as on every other graph. Changing them draws the figure again (the kept picture is not reused).
+
 ## 5.59.10
 
 * **Fixed: Send to Word / PowerPoint with many graphs ticked froze the window ("Not Responding")** until every picture was made and sent - minutes with a whole session ticked. The pictures are now made and sent away from the window: it keeps answering, a progress window says "Picture 12 of 92 …" and has **Cancel** (nothing is sent or written then).

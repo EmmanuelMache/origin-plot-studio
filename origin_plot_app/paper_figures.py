@@ -133,7 +133,7 @@ class Book:
 
 # ---------------------------------------------------------------------------------------------- style
 def _style(recipe):
-    st = {"font": "Arial", "axis_title": 8.5, "tick_label": 7.5, "letter": 8.5, "axis_lw": 0.8, "label_size": 6.0, "legend": 7.0, "leader": "#8A8A8A", "leader_lw": 0.3, "dpi": 600}
+    st = {"font": "Arial", "axis_title": 8.5, "tick_label": 7.5, "letter": 8.5, "axis_lw": 1.0, "label_size": 6.0, "legend": 7.0, "leader": "#000000", "leader_lw": 0.4, "dpi": 600}      # black, and lines a little heavier: grey and hair-thin lines were hard to see
     st.update(recipe.get("style") or {}); return st
 
 def _apply_axes(ax, st, p=None):
@@ -426,8 +426,8 @@ def draw_stacked(ax, traces, offset_mode="auto_percent", offset_value=None, pale
         ax.annotate(label, xy=(float(x[i]), base), xytext=(5, 0), textcoords="offset points", ha="left", va="center", fontsize=label_size, color=col, annotation_clip=False)
     for g in guides or ():
         gx, gt = (g[0], g[1]) if isinstance(g, (list, tuple)) else (g, "")
-        ax.axvline(float(gx), color="#9A9A9A", lw=0.4, ls=(0, (4, 3)), zorder=1)
-        if gt: ax.annotate(str(gt), xy=(float(gx), 1.0), xycoords=("data", "axes fraction"), xytext=(0, 2), textcoords="offset points", ha="center", va="bottom", fontsize=label_size - 1, color="#555555", annotation_clip=False)
+        ax.axvline(float(gx), color="#000000", lw=0.4, ls=(0, (4, 3)), zorder=1)
+        if gt: ax.annotate(str(gt), xy=(float(gx), 1.0), xycoords=("data", "axes fraction"), xytext=(0, 2), textcoords="offset points", ha="center", va="bottom", fontsize=label_size - 1, color="#000000", annotation_clip=False)
     ax.set_ylim(-0.03 * max(top, 1e-9), top * 1.04 if top > 0 else 1); ax.set_yticks([])
     if xlim: ax.set_xlim(*xlim)
     else: ax.set_xlim(min(float(np.nanmin(x)) for _, x, _ in traces if x.size), max(float(np.nanmax(x)) for _, x, _ in traces if x.size))
@@ -545,6 +545,8 @@ def _ticks(ax, book, sheet, recipe, st, size=None):
     ax.tick_params(axis="y", length=0)
     return n
 
+OBS_LW = 0.8              # the observed curve of a fit (0.6 before 5.59.11: too thin to see well)
+DIFF_COLOUR = "#000000"   # the difference curve: black (it was grey, #555555, hard to see) - it has a row of its own
 OBS_STYLE = "line"        # how the observed curve of a fit is drawn unless the recipe or you say otherwise: "line" or "dots"
 CALC_DASH = (0, (4.0, 1.6))  # the calculated curve over an observed LINE is dashed: two lines of different kinds, both seen where they lie on each other
 
@@ -576,9 +578,9 @@ def _block_rietveld(fig, cell, book, p, recipe, st, drawn):
     try:
         x, yo, _ = book.xy(p["profile"], p.get("x", "2theta_deg"), p.get("obs", "Yobs_counts"))
         if dots: a1.plot(x, yo, linestyle="none", marker="o", ms=p.get("obs_ms", 1.6), mfc="none", mec="#000000", mew=0.35, zorder=3)
-        else: a1.plot(x, yo, linestyle="-", lw=p.get("obs_lw", 0.6), color="#000000", zorder=3)
+        else: a1.plot(x, yo, linestyle="-", lw=p.get("obs_lw", OBS_LW), color="#000000", zorder=3)
         curves.append((x, yo))
-        xc, yc, _ = book.xy(p["profile"], p.get("x", "2theta_deg"), p.get("calc", "Ycalc_counts")); a1.plot(xc, yc, color="#CC0000", lw=0.7 if dots else 0.8, linestyle=calc_ls, zorder=4)
+        xc, yc, _ = book.xy(p["profile"], p.get("x", "2theta_deg"), p.get("calc", "Ycalc_counts")); a1.plot(xc, yc, color="#CC0000", lw=0.9 if dots else 1.0, linestyle=calc_ls, zorder=4)
         xl = p.get("xlim") or [float(np.nanmin(x)), float(np.nanmax(x))]
         m = (x >= xl[0]) & (x <= xl[1]); a1.set_ylim(0, p.get("ymax_factor", 1.8) * float(np.nanmax(yo[m] if m.any() else yo)))
         if not any(d["label"] == "Observed" for d in drawn):
@@ -587,8 +589,8 @@ def _block_rietveld(fig, cell, book, p, recipe, st, drawn):
     except Missing as e: book.note(f"{tag}: fit not drawn, {e}")
     if show_diff:
         try:
-            xd, yd, _ = book.xy(p["profile"], p.get("x", "2theta_deg"), p.get("diff", "Ydiff_counts")); a2.axhline(0, color="#9A9A9A", lw=0.4, zorder=1); a2.plot(xd, yd, color="#555555", lw=0.5, zorder=3)
-            if not any(d["label"] == "Difference" for d in drawn): drawn.append({"label": "Difference", "color": "#555555", "kind": "line", "lw": 0.8, "ls": "-"})
+            xd, yd, _ = book.xy(p["profile"], p.get("x", "2theta_deg"), p.get("diff", "Ydiff_counts")); a2.axhline(0, color="#000000", lw=0.4, zorder=1); a2.plot(xd, yd, color=DIFF_COLOUR, lw=0.7, zorder=3)
+            if not any(d["label"] == "Difference" for d in drawn): drawn.append({"label": "Difference", "color": DIFF_COLOUR, "kind": "line", "lw": 0.8, "ls": "-"})
         except Missing as e: book.note(f"{tag}: difference not drawn, {e}")
     if has_t:
         try: _ticks(a3, book, p["ticks"], recipe, st, p.get("tick_letter_size"))
@@ -616,8 +618,8 @@ def _block_rietveld(fig, cell, book, p, recipe, st, drawn):
     if p.get("zoom"):
         r = p.get("inset", [0.60, 0.50, 0.38, 0.46]); ins = a1.inset_axes(r); _apply_axes(ins, st); ins.tick_params(labelsize=st["tick_label"] - 1.5, length=2); zs = p["zoom"]; zr = p.get("zoom_xlim", [31, 35])
         try:
-            zx, zo, _ = book.xy(zs, p.get("zoom_x", 0), p.get("zoom_obs") or {"contains": "observed"}); ins.plot(zx, zo, linestyle="none" if dots else "-", marker="o" if dots else None, lw=p.get("obs_lw", 0.6), ms=1.8, mfc="none", mec="#000000", mew=0.35, color="#000000", zorder=3)
-            zx2, zc, _ = book.xy(zs, p.get("zoom_x", 0), p.get("zoom_calc") or {"contains": "calculated"}); ins.plot(zx2, zc, color="#CC0000", lw=0.7 if dots else 0.8, linestyle=calc_ls, zorder=4)
+            zx, zo, _ = book.xy(zs, p.get("zoom_x", 0), p.get("zoom_obs") or {"contains": "observed"}); ins.plot(zx, zo, linestyle="none" if dots else "-", marker="o" if dots else None, lw=p.get("obs_lw", OBS_LW), ms=1.8, mfc="none", mec="#000000", mew=0.35, color="#000000", zorder=3)
+            zx2, zc, _ = book.xy(zs, p.get("zoom_x", 0), p.get("zoom_calc") or {"contains": "calculated"}); ins.plot(zx2, zc, color="#CC0000", lw=0.9 if dots else 1.0, linestyle=calc_ls, zorder=4)
             try:
                 zx3, zd, _ = book.xy(zs, p.get("zoom_x", 0), p.get("zoom_diff") or {"contains": "difference"})
                 if p.get("zoom_diff_lift"):                # a true difference (around zero) is shown under the curves of the zoom, as a lifted difference column would be
@@ -625,7 +627,7 @@ def _block_rietveld(fig, cell, book, p, recipe, st, drawn):
                     mz = (zx_ >= zr[0]) & (zx_ <= zr[1]); md = (zx3 >= zr[0]) & (zx3 <= zr[1])
                     if mz.any() and md.any():
                         base = float(np.nanmin(zo_[mz])); top_ = float(np.nanmax(zo_[mz])); zd = zd + (base - float(np.nanmax(zd[md])) - 0.06 * (top_ - base))
-                ins.plot(zx3, zd, color="#555555", lw=0.5, zorder=2)
+                ins.plot(zx3, zd, color=DIFF_COLOUR, lw=0.6, zorder=2)
             except Missing as e: book.note(f"{tag}: inset without difference, {e}")
         except Missing as e: book.note(f"{tag}: inset not drawn, {e}")
         ins.set_xlim(*zr)
@@ -730,7 +732,7 @@ def draw_figure(f, book, recipe):
                 for a_ in (lg, nt_):
                     if a_ is not None: a_.remove()
                 lg = ax.legend(handles=_handles(it), loc="upper left", fontsize=fs, frameon=False, handlelength=2.6, borderaxespad=0.2, labelspacing=0.55) if it else None
-                nt_ = ax.text(0.02, 0.02, p["note"], transform=ax.transAxes, ha="left", va="bottom", fontsize=fs - 0.5, color="#333333", linespacing=1.3) if p.get("note") else None
+                nt_ = ax.text(0.02, 0.02, p["note"], transform=ax.transAxes, ha="left", va="bottom", fontsize=fs - 0.5, color="#000000", linespacing=1.3) if p.get("note") else None
                 fig.canvas.draw(); r_ = fig.canvas.get_renderer(); fw = fig.bbox.width
                 if all(a_.get_window_extent(r_).x1 <= fw - 2 for a_ in (lg, nt_) if a_ is not None) or fs <= 5: break
                 fs -= 0.5
@@ -740,7 +742,7 @@ def draw_figure(f, book, recipe):
             if it:
                 ncol = leg.get("ncol") or math.ceil(len(it) / max(1, leg.get("rows", 1)))
                 fig.legend(handles=_handles(it), loc="lower center", bbox_to_anchor=(0.5, (1.6 + (5.2 if f.get("note") else 0)) * MM / H), ncol=ncol, fontsize=st["legend"], frameon=False, handlelength=1.1 if all(d.get("kind") == "square" for d in it) else 2.2, handleheight=0.9, columnspacing=1.0, handletextpad=0.4, borderaxespad=0)
-        if f.get("note"): fig.text(0.5, 1.6 * MM / H, f["note"], ha="center", va="bottom", fontsize=st["legend"] - 0.5, color="#333333")
+        if f.get("note"): fig.text(0.5, 1.6 * MM / H, f["note"], ha="center", va="bottom", fontsize=st["legend"] - 0.5, color="#000000")
         if f.get("ytitle"): fig.text(2.2 * MM / W, (bottom + 1 - lay.get("top_mm", 6) * MM / H) / 2, f["ytitle"], rotation=90, ha="left", va="center", fontsize=st["axis_title"])
         if f.get("xtitle"): fig.text(0.5, bottom - 8.2 * MM / H, f["xtitle"], ha="center", va="top", fontsize=st["axis_title"])
         _fit_inside(fig, gs, f, book)
@@ -849,7 +851,7 @@ def rietveld_two_panel(x, yobs, ycalc, ticks, amounts, base, title=None, phases=
         a = fig.add_subplot(gs[0]); b = fig.add_subplot(gs[1]); _plain_axes(a); _plain_axes(b)
         top = float(np.nanmax(yobs)); diff = yobs - ycalc; dspan = float(np.nanmax(diff) - np.nanmin(diff)) or 1.0; names = list(ticks or {}); row_h = 0.045 * top
         d0 = -0.06 * top - float(np.nanmax(diff)); tick0 = d0 + float(np.nanmin(diff)) - 0.05 * top               # the difference sits under the pattern, the tick rows under the difference
-        a.plot(x, yobs, ls="none", marker="o", ms=2.2, mfc="none", mec="#000000", mew=0.4, zorder=3); a.plot(x, ycalc, color="#CC0000", lw=1.0, zorder=4); a.plot(x, diff + d0, color="#555555", lw=0.7, zorder=2)
+        a.plot(x, yobs, ls="none", marker="o", ms=2.2, mfc="none", mec="#000000", mew=0.4, zorder=3); a.plot(x, ycalc, color="#CC0000", lw=1.0, zorder=4); a.plot(x, diff + d0, color=DIFF_COLOUR, lw=0.7, zorder=2)
         a.axhline(d0, color="#BBBBBB", lw=0.4, zorder=1)
         for k, nm in enumerate(names):
             y_ = tick0 - k * row_h; pos = np.asarray(ticks[nm], float); col = colour(nm, k)
@@ -858,7 +860,7 @@ def rietveld_two_panel(x, yobs, ycalc, ticks, amounts, base, title=None, phases=
         a.set_xlim(float(x.min()), float(x.max())); a.set_ylim(tick0 - (len(names) + 0.3) * row_h, top * 1.10); a.set_xlabel("2\u03b8 (\u00b0)", fontsize=FIG_PT["axis_title"]); a.set_ylabel("Intensity (counts)", fontsize=FIG_PT["axis_title"])
         ip = int(np.argmax(yobs)); a.annotate("Observed", xy=(x[ip], yobs[ip]), xytext=(14, -2), textcoords="offset points", fontsize=FIG_PT["label"], color="#000000", va="top")
         a.annotate("Calculated", xy=(x[ip], yobs[ip]), xytext=(14, -16), textcoords="offset points", fontsize=FIG_PT["label"], color="#CC0000", va="top")
-        a.annotate("Difference", xy=(float(x.min()), d0), xytext=(6, 5), textcoords="offset points", fontsize=FIG_PT["label"], color="#555555", va="bottom")
+        a.annotate("Difference", xy=(float(x.min()), d0), xytext=(6, 5), textcoords="offset points", fontsize=FIG_PT["label"], color=DIFF_COLOUR, va="bottom")
         a.set_title(("(a) " + title) if title else "(a)", loc="left", fontsize=FIG_PT["axis_title"], fontweight="bold", pad=6)
         order = samples or list(dict.fromkeys(r["sample"] for r in amounts)); kinds = list(dict.fromkeys((r["code"] or r["phase"]) for r in amounts if r["sample"] in order)); bottoms = np.zeros(len(order)); ends = []
         for k, ph in enumerate(kinds):

@@ -242,7 +242,7 @@ def has_labels(fig):
     return any(a.get_gid() == PEAK_LABEL for ax in fig.axes for a_ in [ax] + list(getattr(ax, "child_axes", [])) for a in _artists(a_))
 
 
-def draw_labels(ax, labels, curves, names=None, size=6.0, color_of=None, leader_color="#8A8A8A"):
+def draw_labels(ax, labels, curves, names=None, size=6.0, color_of=None, leader_color="#000000"):
     """draw_labels_untagged, with everything it draws marked as a peak label (see PEAK_LABEL)."""
     before = {id(a) for a in _artists(ax)}
     n = draw_labels_untagged(ax, labels, curves, names, size, color_of, leader_color)
@@ -250,7 +250,7 @@ def draw_labels(ax, labels, curves, names=None, size=6.0, color_of=None, leader_
     return n
 
 
-def draw_labels_untagged(ax, labels, curves, names=None, size=6.0, color_of=None, leader_color="#8A8A8A"):
+def draw_labels_untagged(ax, labels, curves, names=None, size=6.0, color_of=None, leader_color="#000000"):
     """Labels from the user's list at their own peaks. curves: [(x, y)]; names: the curve names (to match a label's
     Sample value). A label with a height is put there; otherwise just above the highest point of its own curve near x.
     Labels never sit on their own curve or on another label; a moved label gets a thin leader line."""
