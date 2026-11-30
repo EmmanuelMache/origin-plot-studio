@@ -2,6 +2,10 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.9
+
+* **Fixed: the window stopped for seconds when moving between graphs in Workspace** (up to 12 s on the six-panel fit figure). Two causes: only 8 figures of a workbook were kept as pictures, fewer than one workbook gives, so going round them drew every figure again at each click; and placing the labels of a figure drew the whole page again for every panel and every zoom just to measure the texts. Pictures are now kept compressed (64 of them) and the texts are measured without drawing the page. Measured with a workbook of ten figures: 0.2-0.65 s on the first click of a figure, under 0.2 s afterwards; the labelled six-panel figure is drawn in under 2 s instead of 5-6 s.
+
 ## 5.59.8
 
 * **Zoomed parts: remove them, add them, choose their range.** In a figure of a workbook, the *Panel:* row has *Zoomed part* and a range box beside it, for the panel you choose or for *All panels*:

@@ -162,7 +162,7 @@ Checked on the merged code. "Test" names the automated check; where there is non
 
 Everything the app did before, on the merged code:
 
-* All 50 test files: 2 557 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
+* All 50 test files: 2 559 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
 * **Commands, menus, shortcuts:** an inventory of the merged window against the window of 5.56.0 — no entry of the File, View, Tools or Help menu is missing (30 / 45 / 27 / 9 entries), none of the 33 keyboard shortcuts, and no command of the command search except the five that were buttons of the old Start here page and have a renamed equivalent.
 * **The app's own update check** (`self_update.check`, merged against 5.56.0): the same Origin commands for 10 of 10 example files; no program file of 5.56.0 is missing.
 
@@ -234,6 +234,13 @@ Tested in `tests/test_workbook_editing.py` (76 checks), `tests/test_workspace_ac
 3. Send to PowerPoint / Word through Windows automation into the open presentation or document, with the file route as fall-back. **Not run against PowerPoint or Word** - there is neither here; the calls are checked against stand-ins that record them.
 4. Each graph of a multi-graph figure for itself: Select range, the calculation on a selection, Reset axes. Zoom and Pan already acted on the graph under the mouse; graphs that share an x axis by design (stacked panels) still move together in x.
 5. Analysis: Delete on the file list; Remove carries through the app.
+
+### Moving between graphs without stopping, 5.59.9
+
+Tested in `tests/test_peak_labels.py` (71 checks, 2 new).
+
+1. `smart_plots._COMPOSED_KEEP` held 8 pictures (an RGBA array each) - fewer than the ten figures of one workbook, so a round through them missed every time. Now `COMPOSED_KEEP_MAX = 64` compressed PNGs, read back when shown.
+2. `paper_figures._labels` and `_zoom_labels` called `fig.canvas.draw()` (the whole page, thousands of tick marks) per panel and per zoom only to measure texts; they now use the renderer. Measured on the owner's workbook (offscreen, Linux): first click 0.2-0.65 s (was 1-12.6 s), later clicks 0.07-0.18 s (was 0.5-7.6 s); labelled six-panel figure 1.8 s to draw (was 5.4 s); labels and zoom labels unchanged, none touching a caption.
 
 ### Remove, add and range zoomed parts; zoom rule by phases, 5.59.8
 

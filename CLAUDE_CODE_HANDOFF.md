@@ -4,7 +4,7 @@ Read this file first. It says what exists in the code now, not what is intended.
 
 ## 1. Summary
 
-* App version: **5.59.8** (branch `upgrade-v2`; `main` is the published branch the updater reads).
+* App version: **5.59.9** (branch `upgrade-v2`; `main` is the published branch the updater reads).
 * Built and run on: Linux container, Python 3.12, PySide6 (offscreen), matplotlib, pandas, numpy, scipy, openpyxl.
   **Origin not available. Windows not available.**
 * This round: publishing hygiene (no user data in the repository, private folder, privacy check before every commit);
@@ -69,6 +69,8 @@ A table with a column of words in every row is read by the Workspace loader as a
 `office_export.send_live(kind, files)` (pywin32: `GetActiveObject` / `Dispatch` of `PowerPoint.Application` / `Word.Application`), tried first on Windows by `send_to_office`, file route on any exception; tests replace `office_export._office` with stand-ins and set `w._office_live`.
 Workspace: `main_axes()`, `spans` (one SpanSelector per graph), `on_span(a, b, ax)` sets `sel_panel`, `curves(it)` reads that panel, `reset_axes()` returns 'one' / 'all' using `_home_limits` and `_last_ax` (set by `_note_graph` in `workspace_actions.install`).
 Analysis: `remove_files` uses `Workbench.deselect_inputs`; Delete shortcut on `TemplatePage.files`.
+
+5.59.9: `smart_plots.COMPOSED_KEEP_MAX` (pictures of workbook figures kept as PNG bytes); `paper_figures._labels` / `_zoom_labels` measure texts with the renderer, no page redraw.
 
 5.59.8: zoom per panel of a workbook figure - fmt `zoom: False` / `zoom_add` + `zoom_xlim` (`smart_plots._zoom_override`, `composed_zoomable`, `composed_auto_zoom`, `_standards`), `paper_figures._xy_zoom`; ribbon `set_panel_zoom`, `set_panel_zoom_range`, `composed_zoom_keys`, `w.panel_zoom_rng`.
 

@@ -142,6 +142,27 @@ cit.fmt = {"peak_labels": False}; cit.build(w.opt); t8, _f = fig_texts()
 check("a saved style or session that says 'no peak labels' for the figure is honoured", not ((A | B) & t8))
 cit.fmt = {}; cit.build(w.opt)
 
+# ---------------------------------------------------------------- moving between many figures of a workbook: each is drawn once, then shown from its kept picture
+many = []
+for k_ in range(12):
+    fk = dict(fr, name=f"GEN_many_{k_}"); dk = dict(dC, name=fk["name"], _composed=(pathC, rec, fk))
+    ik = sp.Item(pathC, dk, []); ik.auto = fk["name"]; ik.nfile = 1; ik.paper_name = fk["name"]; ik.build(w.opt); many.append(ik)
+real_df = pf.draw_figure; n_draw = [0]
+def counted(*a, **k): n_draw[0] += 1; return real_df(*a, **k)
+pf.draw_figure = counted
+from matplotlib.figure import Figure as _Fig
+for ik in many: sp.preview_figure(ik.spec, _Fig(figsize=(7.2, 5.2)))
+first_round = n_draw[0]; n_draw[0] = 0
+for ik in many: sp.preview_figure(ik.spec, _Fig(figsize=(7.2, 5.2)))
+pf.draw_figure = real_df
+check("twelve figures of a workbook shown one after the other, twice: the first time from the drawing made when they were read, the second time from the kept pictures - never drawn again",
+      first_round == 0 and n_draw[0] == 0, (first_round, n_draw[0]))
+ch_ = many[0]; ch_.fmt = {"peak_labels": False}; ch_.build(w.opt); n_draw[0] = 0; pf.draw_figure = counted
+fv = sp.preview_figure(ch_.spec, _Fig(figsize=(7.2, 5.2))); pf.draw_figure = real_df
+check("... a figure you changed is drawn anew (nothing stale is shown)", len(fv.axes) == 1 and fv.axes[0].images)
+for ik in many: _ = ik
+del many
+
 # ---------------------------------------------------------------- zoomed parts: remove, add, your range
 shown(cit); app.processEvents()
 def insets(it): f_ = sp.composed_draw(it.spec); return [len(a.child_axes) for a in f_.axes if a.get_title(loc="left")], f_

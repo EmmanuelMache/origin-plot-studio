@@ -46,7 +46,7 @@ def apply_style():
                                 "axes.unicode_minus": True, "savefig.facecolor": "white", "figure.facecolor": "white", "lines.solid_capstyle": "round", "lines.solid_joinstyle": "round",
                                 "text.color": "black", "axes.labelcolor": "black", "xtick.color": "black", "ytick.color": "black", "axes.edgecolor": "black"})
 NAVY = (0, 0, 139)
-VERSION = "5.59.8"
+VERSION = "5.59.9"
 PROVENANCE_VERSION = "v5.15.0"          # the version written into the provenance file of every figure
 
 class Cancelled(Exception):
@@ -3104,6 +3104,7 @@ def composed_panel_labels(it, key):
     return can, bool(can and pe.get("show_labels", bool(pn.get("labels"))))
 
 
+COMPOSED_KEEP_MAX = 64     # figures of workbooks kept as pictures: each one is a compressed PNG (a few hundred kB), so a workbook of many figures is not drawn again at every click (8 were kept before, fewer than one workbook can give)
 _COMPOSED_KEEP = collections.OrderedDict()      # id(spec) -> [spec, figure drawn when it was built, its picture for the window]
 
 
@@ -3115,7 +3116,7 @@ def _composed_slot(spec):
     k = id(spec); e = _COMPOSED_KEEP.get(k)
     if e is None or e[0] is not spec:
         e = [spec, None, None]; _COMPOSED_KEEP[k] = e
-        while len(_COMPOSED_KEEP) > 8: _COMPOSED_KEEP.popitem(last=False)
+        while len(_COMPOSED_KEEP) > COMPOSED_KEEP_MAX: _COMPOSED_KEEP.popitem(last=False)
     else: _COMPOSED_KEEP.move_to_end(k)
     return e
 
@@ -4261,12 +4262,11 @@ def preview_figure(spec, fig=None, curve_w=1.5, axis_w=1.5, keep_aspect=False):
         fig = fig or Figure(figsize=(7.2, 5.2), dpi=100); fig.clear(); _engine(fig, "none")
         try:
             slot = _composed_slot(spec)
+            import matplotlib.image as mpimg
             if slot[2] is None:
                 src = slot[1] if slot[1] is not None else composed_draw(spec); slot[1] = None
-                buf = io.BytesIO(); src.savefig(buf, format="png", dpi=150, facecolor="white"); buf.seek(0)
-                import matplotlib.image as mpimg
-                slot[2] = (mpimg.imread(buf, format="png") * 255).round().astype(np.uint8)
-            img = slot[2]; W, H = fig.get_size_inches(); r = (img.shape[1] / img.shape[0]) / (W / H)
+                buf = io.BytesIO(); src.savefig(buf, format="png", dpi=150, facecolor="white"); slot[2] = buf.getvalue()      # kept compressed; read again when shown
+            img = (mpimg.imread(io.BytesIO(slot[2]), format="png") * 255).round().astype(np.uint8); W, H = fig.get_size_inches(); r = (img.shape[1] / img.shape[0]) / (W / H)
             w_, h_ = (1.0, 1.0 / r) if r >= 1 else (r, 1.0)
             ax = fig.add_axes([(1 - w_) / 2, (1 - h_) / 2, w_, h_]); ax.imshow(img, interpolation="antialiased"); ax.axis("off")
         except Exception as e:

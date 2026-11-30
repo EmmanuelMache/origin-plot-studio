@@ -249,7 +249,7 @@ def _zoom_labels(ins, book, lspec, st, fig, caption, tag):
         except Missing as e: book.note(f"{tag}: labels of the zoomed part not drawn, {e}")
     if n and caption is not None:                 # a label still touching the caption (labels stacked on one peak): the curves go a little lower
         for _ in range(6):
-            fig.canvas.draw(); r_ = fig.canvas.get_renderer(); cb = caption.get_window_extent(r_); gap = 0.35 * cb.height     # a small gap under the caption: the page is fitted together afterwards
+            r_ = fig.canvas.get_renderer(); cb = caption.get_window_extent(r_); gap = 0.35 * cb.height      # text sizes need the renderer, not a drawing of the whole page     # a small gap under the caption: the page is fitted together afterwards
             if not any(t is not caption and t.get_text().strip() and (lambda b_: b_.x1 > cb.x0 and b_.x0 < cb.x1 and b_.y1 > cb.y0 - gap)(t.get_window_extent(r_)) for t in ins.texts): break
             lo, hi = ins.get_ylim(); ins.set_ylim(lo, hi + 0.12 * (hi - lo))
     return n
@@ -299,7 +299,8 @@ def _labels(ax, book, spec, curves, st, fig, obstacles=()):
             score = abs(gap) if gap >= -0.02 * span else abs(gap) * 10          # a label never belongs to a curve that runs above it
             if best is None or score < best[0]: best = (score, k)
         pl["own"] = best[1] if best else None
-    fig.canvas.draw(); rend = fig.canvas.get_renderer(); inv = ax.transData.inverted(); step = 0.045 * span
+    ax.get_xlim(); ax.get_ylim()                           # the axis ranges as they will be drawn; text sizes need the renderer only - drawing the whole page for each panel took seconds for a figure of six fits
+    rend = fig.canvas.get_renderer(); inv = ax.transData.inverted(); step = 0.045 * span
     def box(t):
         b = t.get_window_extent(rend); (ax0, ay0), (ax1, ay1) = inv.transform((b.x0, b.y0)), inv.transform((b.x1, b.y1)); return [min(ax0, ax1), min(ay0, ay1), max(ax0, ax1), max(ay0, ay1)]
     boxes = [box(o) for o in obstacles]                    # e.g. the sample names of a stack: a label never hides under them
