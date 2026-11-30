@@ -162,7 +162,7 @@ Checked on the merged code. "Test" names the automated check; where there is non
 
 Everything the app did before, on the merged code:
 
-* All 50 test files: 2 538 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
+* All 50 test files: 2 543 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
 * **Commands, menus, shortcuts:** an inventory of the merged window against the window of 5.56.0 — no entry of the File, View, Tools or Help menu is missing (30 / 45 / 27 / 9 entries), none of the 33 keyboard shortcuts, and no command of the command search except the five that were buttons of the old Start here page and have a renamed equivalent.
 * **The app's own update check** (`self_update.check`, merged against 5.56.0): the same Origin commands for 10 of 10 example files; no program file of 5.56.0 is missing.
 
@@ -234,6 +234,13 @@ Tested in `tests/test_workbook_editing.py` (76 checks), `tests/test_workspace_ac
 3. Send to PowerPoint / Word through Windows automation into the open presentation or document, with the file route as fall-back. **Not run against PowerPoint or Word** - there is neither here; the calls are checked against stand-ins that record them.
 4. Each graph of a multi-graph figure for itself: Select range, the calculation on a selection, Reset axes. Zoom and Pan already acted on the graph under the mouse; graphs that share an x axis by design (stacked panels) still move together in x.
 5. Analysis: Delete on the file list; Remove carries through the app.
+
+### Patterns also drawn as fits, 5.59.6
+
+Tested in `tests/test_peak_labels.py` (55 checks, 5 new).
+
+1. `smart_plots.fits_version(path, rec, f)`: a figure of xy panels, each with one series that is the observed column of a sheet that also has calculated and difference columns (`auto_recipe._obs_calc_diff`), becomes a figure of `rietveld` panels with the same labels, x range and headroom (`ymax_factor`), Rwp from the workbook's Rwp table (`side_tables.rwp_of` / `rwp_for`), legend `FIT_LEGEND` + the figure's key, and as note the workbook's description of the calculated curve when one text covers all its profiles. Listed as `name + FITS_SUFFIX` after the original.
+2. Checked with the owner's workbook (not in the repository): the raw-material figure gets three fit panels with their Rwp, labels and key, and the workbook's note that the calculated curve is an empirical profile fit.
 
 ### Labels in the zoomed part, 5.59.5
 

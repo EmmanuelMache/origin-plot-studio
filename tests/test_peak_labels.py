@@ -183,6 +183,33 @@ if got2:
     check("... and its 'Peak labels' switch still works", not ((A | B) & {t.get_text() for a in f_v2.axes for t in a.texts}))
 pf.recipe_for, pf.load_sheets = real_recipe_for, real_load_sheets
 
+# ---------------------------------------------------------------- patterns drawn alone, from sheets that hold fits: a second version drawn as fits
+sheets_f = dict(sheets)
+sheets_f["Fits"] = pd.DataFrame({"Sample": ["Alpha", "Beta"], "Profile_sheet": ["PA", "PB"], "Rwp_pct": [6.5, 7.25],
+                                 "Calculated_curve": ["Generated profile fit (test fixture)", "Generated profile fit (test fixture)"]})
+pf.load_sheets = lambda p: sheets_f
+xyp = lambda row, sh, name, **k: dict({"cell": [row, 0], "letter": f"({'ab'[row]}) {name}", "ytitle": "Counts", "yfrom0": True, "ymax_factor": 1.1,
+                                       "series": [{"sheet": sh, "x": "2theta_deg", "y": "Yobs", "color": "#000000", "lw": 0.6}], "xlim": [10.0, 40.0]}, **k)
+frp = {"name": "GEN_patterns", "width_mm": 175, "height_mm": 120, "layout": {"rows": [1, 1], "cols": [1]},
+       "legend": {"where": "below", "ncol": 4, "rows": 1, "items": [{"label": "KA1, generated phase one", "color": "#000000", "kind": "square"}]},
+       "panels": [xyp(0, "PA", "Alpha", labels={"sheet": "L", "sample": "Alpha"}), xyp(1, "PB", "Beta", labels={"sheet": "L", "sample": "Beta"})]}
+recp = {"figures": [frp], "phases": []}
+wv = sp.fits_version(pathC, recp, frp)
+check("a figure of measured patterns whose sheets also hold a calculated curve and a difference: a second version drawn as fits",
+      wv is not None and wv["name"] == "GEN_patterns" + sp.FITS_SUFFIX and all(q["type"] == "rietveld" and q["calc"] == "Ycalc" and q["diff"] == "Ydiff" for q in wv["panels"])
+      and [(q["letter"], q["title"]) for q in wv["panels"]] == [("(a)", "Alpha"), ("(b)", "Beta")], None if wv is None else [(q["letter"], q["title"]) for q in wv["panels"]])
+check("... with each panel's labels, the Rwp the workbook gives, the figure's own key after Observed / Calculated / Difference",
+      wv is not None and [q.get("labels", {}).get("sample") for q in wv["panels"]] == ["Alpha", "Beta"] and [q.get("rwp") for q in wv["panels"]] == [6.5, 7.25]
+      and [i_["label"] for i_ in wv["legend"]["items"]] == ["Observed", "Calculated", "Difference", "KA1, generated phase one"], None if wv is None else ([q.get("rwp") for q in wv["panels"]], wv["legend"]))
+check("... and the workbook's own words on what the calculated curve is, under the figure (the app does not call it anything)", wv is not None and wv.get("note") == "Calculated: Generated profile fit (test fixture).", None if wv is None else wv.get("note"))
+if wv is not None:
+    fw = pf.draw_figure(wv, pf.Book(sheets_f), recp)
+    check("... it is drawn: observed and calculated curves and a difference row in every panel, the labels on the peaks",
+          sum(1 for a in fw.axes for l_ in a.lines if len(l_.get_xdata()) > 100) >= 6 and (A | B) <= {t.get_text() for a in fw.axes for t in a.texts})
+frp_only = dict(frp, panels=[dict(frp["panels"][0], series=[{"sheet": "Key", "x": "Label_code", "y": "Meaning"}])])
+check("... a figure whose sheets hold no fit gets no such version; neither does a figure that is a fit already", sp.fits_version(pathC, {"figures": [frp_only]}, frp_only) is None and sp.fits_version(pathC, rec2, fr2) is None)
+pf.load_sheets = real_load_sheets
+
 # ---------------------------------------------------------------- a large workbook is read in the background before Analysis ranks it
 import workbook_cache as wc, threading
 tp = w.templates_page; xl = D / "generated_book.xlsx"

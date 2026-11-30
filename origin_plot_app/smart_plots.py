@@ -46,7 +46,7 @@ def apply_style():
                                 "axes.unicode_minus": True, "savefig.facecolor": "white", "figure.facecolor": "white", "lines.solid_capstyle": "round", "lines.solid_joinstyle": "round",
                                 "text.color": "black", "axes.labelcolor": "black", "xtick.color": "black", "ytick.color": "black", "axes.edgecolor": "black"})
 NAVY = (0, 0, 139)
-VERSION = "5.59.5"
+VERSION = "5.59.6"
 PROVENANCE_VERSION = "v5.15.0"          # the version written into the provenance file of every figure
 
 class Cancelled(Exception):
@@ -2810,6 +2810,9 @@ def load_composed(path):
     for f in rec["figures"]:
         figures.append(f); v_ = labelled_version(path, rec, f)
         if v_ is not None: figures.append(v_)
+        try: w_ = fits_version(path, rec, f)
+        except Exception: w_ = None
+        if w_ is not None: figures.append(w_)
     for f in figures:
         nm = str(f.get("name") or "Figure")
         d = dict(kind=COMPOSED_KIND, name=nm, nums=pd.DataFrame({"x": [0.0, 1.0]}), n={"x": "x"}, x="x", ys=[], units={}, t=lambda c: str(c),
@@ -2844,6 +2847,62 @@ def labelled_version(path, rec, f):
     v = {**f, "name": str(f.get("name") or "Figure") + LABELLED_SUFFIX, "panels": out, "_labelled_of": f.get("name")}
     try: _add_phase_key(v, f, rec, sheets)
     except Exception: pass                                 # the figure without a key is still right; a key is never guessed
+    return v
+
+
+FITS_SUFFIX = " (with fits)"
+FIT_LEGEND = [{"label": "Observed", "kind": "line", "color": "#000000"}, {"label": "Calculated", "kind": "line", "color": "#CC0000", "ls": "--"},
+              {"label": "Difference", "kind": "line", "color": "#555555"}]
+
+
+def fits_version(path, rec, f):
+    """A figure that draws measured patterns only (one observed curve per panel), while the sheets it draws from also hold
+    a calculated curve and a difference (a fitted profile): a second version drawn as fits - observed with the calculated
+    curve, the difference row, the same peak labels and key, the Rwp the workbook gives for each. What kind of fit it is
+    stays the workbook's word: its own description of the calculated curve goes under the figure. Nothing is computed."""
+    import auto_recipe as ar, paper_figures as pf
+    from opstudio import side_tables as SD
+    pans = [pn for pn in f.get("panels") or [] if pn.get("type") not in ("legend",)]
+    if not pans or any(pn.get("type") for pn in pans): return None                    # xy panels only (fits are drawn as fits already)
+    if any(len(pn.get("series") or []) != 1 for pn in pans): return None
+    sheets = pf.load_sheets(path); out = []
+    for pn in pans:
+        se = pn["series"][0]; sh = se.get("sheet")
+        if sh not in sheets: return None
+        try: x, o, c, d = ar._obs_calc_diff(sheets[sh])
+        except Exception: return None                                                   # no numbers in that sheet: not a fitted profile
+        if not (c and d and o and str(se.get("y")) == str(o)): return None             # the panel shows the observed curve of a fitted profile, nothing else
+        out.append((pn, sh, x, o, c, d))
+    rwp = {}; notes = {}
+    for s_, df in sheets.items():
+        try:
+            if ar.classify(s_, df) == "rwp": rwp.update(SD.rwp_of(df))
+        except Exception: pass
+        try:                                                                              # the workbook's own words on the calculated curve, per profile sheet
+            cp = next((c_ for c_ in df.columns if "profile" in pf.norm(c_)), None); cc = next((c_ for c_ in df.columns if "calculated" in pf.norm(c_)), None)
+            if cp is not None and cc is not None:
+                for _, r in df.iterrows():
+                    if str(r[cp]) in sheets and str(r[cc]).strip() not in ("", "nan"): notes[str(r[cp])] = str(r[cc]).strip()
+        except Exception: pass
+    n = len(out); panels = []
+    for i, (pn, sh, x, o, c, d) in enumerate(out):
+        m = re.match(r"^\s*(\(\w+\))\s*(.*)$", str(pn.get("letter") or "")); letter, title = (m.group(1), m.group(2)) if m else (pn.get("letter"), pn.get("title") or "")
+        q = {"cell": [i, 0], "type": "rietveld", "letter": letter, "title": title or pn.get("title") or sh, "profile": sh, "x": x, "obs": o, "calc": c, "diff": d,
+             "xlim": pn.get("xlim"), "ytitle": pn.get("ytitle") or "Counts", "xtitle": pn.get("xtitle") if i == n - 1 else None, "legend_in_panel": False, "rwp_newline": False, "gap": 0.10}
+        if pn.get("labels"): q["labels"] = pn["labels"]
+        q["ymax_factor"] = float(pn.get("ymax_factor") or 1.1)                         # the panel's own headroom (no zoom inset to make room for); labels still widen it when needed
+        r_ = SD.rwp_for(sh, rwp) if rwp else None
+        if r_ is None and title: r_ = SD.rwp_for(title, rwp) if rwp else None
+        if r_ is not None: q["rwp"] = r_
+        panels.append(q)
+    key = [it for it in ((f.get("legend") or {}).get("items") or []) if it.get("label") not in ("Observed", "Calculated", "Difference")]
+    items = FIT_LEGEND + key; ncol = min(len(items), int((f.get("legend") or {}).get("ncol") or 4)); rows = math.ceil(len(items) / ncol)      # as wide as the figure's own legend
+    v = {**f, "name": str(f.get("name") or "Figure") + FITS_SUFFIX, "panels": panels, "_fits_of": f.get("name"),
+         "layout": {"rows": [1] * n, "cols": [1], "hspace": 0.16, "wspace": 0.16, "bottom_mm": 12},
+         "legend": {"where": "below", "items": items, "ncol": ncol, "rows": rows}, "height_mm": 75 * n + 12 + 4.5 * rows}
+    said = {notes[sh] for _pn, sh, *_ in out if sh in notes}
+    if len(said) == 1:
+        v["note"] = "Calculated: " + next(iter(said)).rstrip(".") + "."; v["height_mm"] += 6
     return v
 
 
