@@ -46,7 +46,7 @@ def apply_style():
                                 "axes.unicode_minus": True, "savefig.facecolor": "white", "figure.facecolor": "white", "lines.solid_capstyle": "round", "lines.solid_joinstyle": "round",
                                 "text.color": "black", "axes.labelcolor": "black", "xtick.color": "black", "ytick.color": "black", "axes.edgecolor": "black"})
 NAVY = (0, 0, 139)
-VERSION = "5.59.6"
+VERSION = "5.59.7"
 PROVENANCE_VERSION = "v5.15.0"          # the version written into the provenance file of every figure
 
 class Cancelled(Exception):
@@ -2850,6 +2850,27 @@ def labelled_version(path, rec, f):
     return v
 
 
+def _crowded_window(sheets, lspec, xlim, width, least=3):
+    """[a, b]: the window of 'width' (in x) inside xlim that holds the most label rows of this panel's sample - the crowded
+    part a zoom is for. None with fewer than 'least' labels in the best window or no label sheet. Only the workbook's rows count."""
+    import paper_figures as pf
+    if not lspec or not isinstance(lspec, dict) or not lspec.get("sheet"): return None
+    try:
+        book = pf.Book(sheets); df = book.sheet(lspec["sheet"]); cx = book.col(df, {"contains": "2theta", "not": ["height", "top"]}, lspec["sheet"]); cs = book.col(df, "Sample", lspec["sheet"], optional=True)
+        if lspec.get("sample") and cs is not None:
+            w_ = pf.norm(lspec["sample"]); df = df[df[cs].map(lambda v: pf._same_sample(w_, pf.norm(v)))]
+        xs = sorted(float(v) for v in pd.to_numeric(df[cx], errors="coerce").dropna() if xlim[0] <= float(v) <= xlim[1])
+    except Exception: return None
+    if len(xs) < least: return None
+    best = None
+    for i, a in enumerate(xs):                                                  # windows that start just before a label
+        lo = max(float(xlim[0]), min(a - 0.08 * width, float(xlim[1]) - width)); hi = lo + width
+        k = sum(1 for v in xs if lo <= v <= hi)
+        if best is None or k > best[0]: best = (k, lo, hi)
+    if best is None or best[0] < least: return None
+    return [round(best[1], 2), round(best[2], 2)]
+
+
 FITS_SUFFIX = " (with fits)"
 FIT_LEGEND = [{"label": "Observed", "kind": "line", "color": "#000000"}, {"label": "Calculated", "kind": "line", "color": "#CC0000", "ls": "--"},
               {"label": "Difference", "kind": "line", "color": "#555555"}]
@@ -2884,6 +2905,8 @@ def fits_version(path, rec, f):
                 for _, r in df.iterrows():
                     if str(r[cp]) in sheets and str(r[cc]).strip() not in ("", "nan"): notes[str(r[cp])] = str(r[cc]).strip()
         except Exception: pass
+    widths = [float(q_["zoom_xlim"][1]) - float(q_["zoom_xlim"][0]) for f_ in rec.get("figures") or [] for q_ in f_.get("panels") or [] if q_.get("zoom_xlim")]
+    zoom_width = sorted(widths)[len(widths) // 2] if widths else 4.0                    # as wide as the workbook's own zoomed parts
     n = len(out); panels = []
     for i, (pn, sh, x, o, c, d) in enumerate(out):
         m = re.match(r"^\s*(\(\w+\))\s*(.*)$", str(pn.get("letter") or "")); letter, title = (m.group(1), m.group(2)) if m else (pn.get("letter"), pn.get("title") or "")
@@ -2891,6 +2914,9 @@ def fits_version(path, rec, f):
              "xlim": pn.get("xlim"), "ytitle": pn.get("ytitle") or "Counts", "xtitle": pn.get("xtitle") if i == n - 1 else None, "legend_in_panel": False, "rwp_newline": False, "gap": 0.10}
         if pn.get("labels"): q["labels"] = pn["labels"]
         q["ymax_factor"] = float(pn.get("ymax_factor") or 1.1)                         # the panel's own headroom (no zoom inset to make room for); labels still widen it when needed
+        zr_ = _crowded_window(sheets, pn.get("labels"), pn.get("xlim") or [float(sheets[sh][x].min()), float(sheets[sh][x].max())], zoom_width)
+        if zr_:                                                                         # a zoomed part where most of its labelled peaks lie, from the profile itself
+            q.update(zoom=sh, zoom_x=x, zoom_obs=o, zoom_calc=c, zoom_diff=d, zoom_diff_lift=True, zoom_xlim=zr_, shade=zr_, zoom_auto=True, inset_headroom=0.22, ymax_factor=1.8)
         r_ = SD.rwp_for(sh, rwp) if rwp else None
         if r_ is None and title: r_ = SD.rwp_for(title, rwp) if rwp else None
         if r_ is not None: q["rwp"] = r_

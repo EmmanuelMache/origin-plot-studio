@@ -208,6 +208,23 @@ if wv is not None:
           sum(1 for a in fw.axes for l_ in a.lines if len(l_.get_xdata()) > 100) >= 6 and (A | B) <= {t.get_text() for a in fw.axes for t in a.texts})
 frp_only = dict(frp, panels=[dict(frp["panels"][0], series=[{"sheet": "Key", "x": "Label_code", "y": "Meaning"}])])
 check("... a figure whose sheets hold no fit gets no such version; neither does a figure that is a fit already", sp.fits_version(pathC, {"figures": [frp_only]}, frp_only) is None and sp.fits_version(pathC, rec2, fr2) is None)
+labs_c = pd.DataFrame({"Sample": ["Alpha"] * 5 + ["Beta"], "Label": ["G1", "G2", "G3", "G4", "G5", "G6"], "2θ (°)": [12.0, 20.5, 21.2, 22.8, 35.0, 21.0], "Label height (counts)": [1.0] * 6})
+cw = sp._crowded_window({"LC": labs_c}, {"sheet": "LC", "sample": "Alpha"}, [10.0, 40.0], 4.0)
+check("a zoom where the workbook gives none: the 4° window holding the most labelled peaks of THAT sample", cw is not None and cw[0] <= 20.5 and cw[1] >= 22.8 and abs((cw[1] - cw[0]) - 4.0) < 0.02, cw)
+check("... none for a sample with too few labels (nothing to zoom on)", sp._crowded_window({"LC": labs_c}, {"sheet": "LC", "sample": "Beta"}, [10.0, 40.0], 4.0) is None)
+sheets_f["L"] = pd.concat([labs, pd.DataFrame({"Sample": ["Alpha"] * 2, "Label": ["KA3", "KA4"], "2θ (°)": [15.4, 16.1], "Peak top (counts)": [300, 280], "Label height (counts)": [380, 360],
+                                                 "Stagger level": [0, 0], "Colour (hex)": ["#000000"] * 2})], ignore_index=True)
+pf.load_sheets = lambda p: sheets_f
+wz = sp.fits_version(pathC, recp, frp)
+pz = wz["panels"][0] if wz else {}
+check("the fits version gets a zoomed part for a panel with a crowded group of labels, drawn from its own profile (observed, calculated, difference shown under the curves)",
+      pz.get("zoom") == "PA" and pz.get("zoom_obs") == "Yobs" and pz.get("zoom_diff_lift") is True and pz.get("zoom_xlim") and pz["zoom_xlim"][0] <= 15.0 and pz["zoom_xlim"][1] >= 16.1 and not wz["panels"][1].get("zoom"),
+      (pz.get("zoom_xlim"), wz["panels"][1].get("zoom") if wz else None))
+if wz is not None:
+    bz = pf.Book(sheets_f); fwz = pf.draw_figure(wz, bz, recp)
+    zt = [t.get_text() for a in fwz.axes for c in a.child_axes for t in c.texts if t.get_text().strip() and "Zoom" not in t.get_text()]
+    check("... it is drawn with its labels, and the figure's notes say the app chose its range", {"KA1", "KA3", "KA4"} <= set(zt) and any("chosen by the app" in n_ for n_ in bz.notes), (zt, bz.notes[:2]))
+sheets_f["L"] = labs
 pf.load_sheets = real_load_sheets
 
 # ---------------------------------------------------------------- a large workbook is read in the background before Analysis ranks it

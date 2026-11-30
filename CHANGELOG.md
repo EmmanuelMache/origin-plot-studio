@@ -2,6 +2,10 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.7
+
+* **The "(with fits)" version has zoomed parts too.** Where the workbook gives no zoom range for a panel, the zoom goes where most of that sample's labelled peaks lie, as wide as the workbook's own zoomed parts (4° when it has none), with the shaded band on the pattern, its labels, and the difference drawn just under the curves (as a "difference lifted" column would). The figure's notes say that the app chose the range. A panel with fewer than three labels gets no zoom.
+
 ## 5.59.6
 
 * **New: a figure of measured patterns also as fits.** When a workbook's figure draws patterns only (one observed curve per panel) from sheets that also hold a calculated curve and a difference, Your graphs lists, right after it, "… (with fits)": the same panels drawn as fits - observed with the calculated curve, the difference row, the same peak labels, the Rwp the workbook gives for each, and the figure's key after Observed / Calculated / Difference. What kind of fit it is stays the workbook's word: its own description of the calculated curve is printed under the figure (for example "empirical profile fit … not a Rietveld refinement"). No phase tick rows are drawn where the workbook has no reflection list.

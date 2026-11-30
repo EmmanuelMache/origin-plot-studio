@@ -590,12 +590,20 @@ def _block_rietveld(fig, cell, book, p, recipe, st, drawn):
     if p.get("zoom"):
         r = p.get("inset", [0.60, 0.50, 0.38, 0.46]); ins = a1.inset_axes(r); _apply_axes(ins, st); ins.tick_params(labelsize=st["tick_label"] - 1.5, length=2); zs = p["zoom"]; zr = p.get("zoom_xlim", [31, 35])
         try:
-            zx, zo, _ = book.xy(zs, p.get("zoom_x", 0), {"contains": "observed"}); ins.plot(zx, zo, linestyle="none" if dots else "-", marker="o" if dots else None, lw=p.get("obs_lw", 0.6), ms=1.8, mfc="none", mec="#000000", mew=0.35, color="#000000", zorder=3)
-            zx2, zc, _ = book.xy(zs, p.get("zoom_x", 0), {"contains": "calculated"}); ins.plot(zx2, zc, color="#CC0000", lw=0.7 if dots else 0.8, linestyle=calc_ls, zorder=4)
-            try: zx3, zd, _ = book.xy(zs, p.get("zoom_x", 0), {"contains": "difference"}); ins.plot(zx3, zd, color="#555555", lw=0.5, zorder=2)
+            zx, zo, _ = book.xy(zs, p.get("zoom_x", 0), p.get("zoom_obs") or {"contains": "observed"}); ins.plot(zx, zo, linestyle="none" if dots else "-", marker="o" if dots else None, lw=p.get("obs_lw", 0.6), ms=1.8, mfc="none", mec="#000000", mew=0.35, color="#000000", zorder=3)
+            zx2, zc, _ = book.xy(zs, p.get("zoom_x", 0), p.get("zoom_calc") or {"contains": "calculated"}); ins.plot(zx2, zc, color="#CC0000", lw=0.7 if dots else 0.8, linestyle=calc_ls, zorder=4)
+            try:
+                zx3, zd, _ = book.xy(zs, p.get("zoom_x", 0), p.get("zoom_diff") or {"contains": "difference"})
+                if p.get("zoom_diff_lift"):                # a true difference (around zero) is shown under the curves of the zoom, as a lifted difference column would be
+                    zx3 = np.asarray(zx3, float); zd = np.asarray(zd, float); zo_ = np.asarray(zo, float); zx_ = np.asarray(zx, float)
+                    mz = (zx_ >= zr[0]) & (zx_ <= zr[1]); md = (zx3 >= zr[0]) & (zx3 <= zr[1])
+                    if mz.any() and md.any():
+                        base = float(np.nanmin(zo_[mz])); top_ = float(np.nanmax(zo_[mz])); zd = zd + (base - float(np.nanmax(zd[md])) - 0.06 * (top_ - base))
+                ins.plot(zx3, zd, color="#555555", lw=0.5, zorder=2)
             except Missing as e: book.note(f"{tag}: inset without difference, {e}")
         except Missing as e: book.note(f"{tag}: inset not drawn, {e}")
         ins.set_xlim(*zr)
+        if p.get("zoom_auto"): book.note(f"{tag}: zoomed part {zr[0]:g}-{zr[1]:g}° chosen by the app, where most labelled peaks lie (the workbook gives no zoom range for it)")
         try:
             vis = [l_.get_ydata()[(np.asarray(l_.get_xdata(), float) >= zr[0]) & (np.asarray(l_.get_xdata(), float) <= zr[1])] for l_ in ins.get_lines()]
             vis = np.concatenate([np.asarray(v_, float) for v_ in vis if len(v_)]); lo_, hi_ = float(np.nanmin(vis)), float(np.nanmax(vis))

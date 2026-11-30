@@ -162,7 +162,7 @@ Checked on the merged code. "Test" names the automated check; where there is non
 
 Everything the app did before, on the merged code:
 
-* All 50 test files: 2 543 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
+* All 50 test files: 2 547 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
 * **Commands, menus, shortcuts:** an inventory of the merged window against the window of 5.56.0 — no entry of the File, View, Tools or Help menu is missing (30 / 45 / 27 / 9 entries), none of the 33 keyboard shortcuts, and no command of the command search except the five that were buttons of the old Start here page and have a renamed equivalent.
 * **The app's own update check** (`self_update.check`, merged against 5.56.0): the same Origin commands for 10 of 10 example files; no program file of 5.56.0 is missing.
 
@@ -234,6 +234,14 @@ Tested in `tests/test_workbook_editing.py` (76 checks), `tests/test_workspace_ac
 3. Send to PowerPoint / Word through Windows automation into the open presentation or document, with the file route as fall-back. **Not run against PowerPoint or Word** - there is neither here; the calls are checked against stand-ins that record them.
 4. Each graph of a multi-graph figure for itself: Select range, the calculation on a selection, Reset axes. Zoom and Pan already acted on the graph under the mouse; graphs that share an x axis by design (stacked panels) still move together in x.
 5. Analysis: Delete on the file list; Remove carries through the app.
+
+### Zoomed parts for the fits version, 5.59.7
+
+Tested in `tests/test_peak_labels.py` (59 checks, 4 new).
+
+1. `smart_plots._crowded_window(sheets, lspec, xlim, width, least=3)`: the window of the label rows of the panel's sample with the most labels; width = median of the workbook's zoom widths, else 4°.
+2. `paper_figures._block_rietveld`: `zoom_obs` / `zoom_calc` / `zoom_diff` name the columns of the zoom sheet (the profile itself here); `zoom_diff_lift` draws a true difference under the curves of the zoom; `zoom_auto` adds a note that the app chose the range.
+3. Checked with the owner's workbook (not in the repository): three zooms, 9 zoom labels, none touching a caption.
 
 ### Patterns also drawn as fits, 5.59.6
 
