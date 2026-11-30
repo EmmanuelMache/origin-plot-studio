@@ -46,7 +46,7 @@ def apply_style():
                                 "axes.unicode_minus": True, "savefig.facecolor": "white", "figure.facecolor": "white", "lines.solid_capstyle": "round", "lines.solid_joinstyle": "round",
                                 "text.color": "black", "axes.labelcolor": "black", "xtick.color": "black", "ytick.color": "black", "axes.edgecolor": "black"})
 NAVY = (0, 0, 139)
-VERSION = "5.59.3"
+VERSION = "5.59.4"
 PROVENANCE_VERSION = "v5.15.0"          # the version written into the provenance file of every figure
 
 class Cancelled(Exception):
@@ -2806,7 +2806,11 @@ def load_composed(path):
     got = composed_recipe(path)
     if not got: return None
     rec, how, report, why = got; items = []
+    figures = []
     for f in rec["figures"]:
+        figures.append(f); v_ = labelled_version(path, rec, f)
+        if v_ is not None: figures.append(v_)
+    for f in figures:
         nm = str(f.get("name") or "Figure")
         d = dict(kind=COMPOSED_KIND, name=nm, nums=pd.DataFrame({"x": [0.0, 1.0]}), n={"x": "x"}, x="x", ys=[], units={}, t=lambda c: str(c),
                  series=None, cat_only=False, _composed=(path, rec, f))
@@ -2818,6 +2822,61 @@ def load_composed(path):
 
 
 LAST_COMPOSED = {}
+LABELLED_SUFFIX = " (phases labelled)"
+
+
+def labelled_version(path, rec, f):
+    """A second version of a figure whose fit panels the figure plan draws WITHOUT peak labels, while the workbook's label
+    sheet for the fits has rows for their samples: the same figure with every phase marked on its peaks (each panel gets
+    the label rows of its own sample). None when there is nothing to add. Only rows of the workbook are drawn."""
+    import paper_figures as pf
+    pans = f.get("panels") or []
+    want = [pn for pn in pans if pn.get("type") == "rietveld" and not pn.get("labels")]
+    if not want: return None
+    try: sheets = pf.load_sheets(path)
+    except Exception: return None
+    out = []; added = 0
+    for pn in pans:
+        spec = pf.label_spec(pn, rec) if pn in want else None
+        if spec and pf.label_has_rows(sheets, spec): out.append({**pn, "labels": spec}); added += 1
+        else: out.append(pn)
+    if not added: return None
+    v = {**f, "name": str(f.get("name") or "Figure") + LABELLED_SUFFIX, "panels": out, "_labelled_of": f.get("name")}
+    try: _add_phase_key(v, f, rec, sheets)
+    except Exception: pass                                 # the figure without a key is still right; a key is never guessed
+    return v
+
+
+def _add_phase_key(v, f, rec, sheets):
+    """The legend of a labelled figure says what its letters stand for: '<code>, <meaning>' in the colour of the labels,
+    for the codes on the peaks of ITS samples only, with the meanings of the workbook's key table (or its phase table),
+    after the entries the figure has already (observed, calculated, difference). The workbook's own sentence on letters
+    in brackets goes under it when such labels are drawn. Written by the same code that makes the keys of the other figures."""
+    import auto_recipe as ar, paper_figures as pf
+    book = pf.Book(sheets); parts = {}
+    for pn in v.get("panels") or []:
+        l_ = pn.get("labels")
+        for spec in (l_ if isinstance(l_, list) else [l_] if l_ else []):
+            if isinstance(spec, dict) and spec.get("sheet"):
+                parts.setdefault(spec["sheet"], []).append(spec.get("sample"))
+    frames = {}
+    for k, (sh, samples) in enumerate(parts.items()):
+        df = book.sheet(sh); csm = book.col(df, "Sample", sh, optional=True)
+        if csm is not None and all(samples):
+            want = [pf.norm(w) for w in samples]; df = df[df[csm].map(lambda x: any(pf._same_sample(w, pf.norm(x)) for w in want))]
+        frames[f"_labels_{k}"] = df
+    if not frames: return
+    _entries, meaning = ar.colour_keys(sheets)
+    key = ar._legend_codes(list(frames), frames, rec.get("phases") or [], meaning)
+    if not key: return
+    leg = dict(f.get("legend") or {"where": "below"}); have = list(leg.get("items") or [])
+    items = have + key; ncol = 6 if len(items) > 6 else len(items); rows = math.ceil(len(items) / ncol)
+    old_rows = (f.get("legend") or {}).get("rows", 1) if f.get("legend") else 0
+    leg.update(where="below", items=items, ncol=ncol, rows=rows); v["legend"] = leg
+    v["height_mm"] = (f.get("height_mm") or 120) + 4.5 * max(0, rows - old_rows)
+    if not f.get("note") and any(re.search(r"\(\w+'?\)", t) for df in frames.values() for t in ar._label_texts(df)):
+        note = ar.bracket_note(sheets)
+        if note: v["note"] = note; v["height_mm"] += 6
 
 
 def recipe_sheets(rec):
@@ -4696,9 +4755,25 @@ def convert_by_recipe(path, recipe, outdir):
 def _home(opt=None):
     d = os.path.dirname(os.path.abspath(store_dir(opt))); os.makedirs(d, exist_ok=True); return d
 
+_LAYOUT_SIG = {}
+
+
 def layout_signature(path):
     """What stays the same between two files of the same layout: the kind of file and the words that begin its first lines
-    (numbers, sample names and values after a colon or separator do not count). Two exports of the same program give the same signature."""
+    (numbers, sample names and values after a colon or separator do not count). Two exports of the same program give the same signature.
+    Kept per version of the file (path, time and size): opening a large workbook again for it took seconds, on every click."""
+    try:
+        st_ = os.stat(path); key = (os.path.abspath(path), st_.st_mtime_ns, st_.st_size)
+    except OSError: key = None
+    if key is not None and key in _LAYOUT_SIG: return _LAYOUT_SIG[key]
+    out = _layout_signature(path)
+    if key is not None:
+        _LAYOUT_SIG[key] = out
+        while len(_LAYOUT_SIG) > 64: _LAYOUT_SIG.pop(next(iter(_LAYOUT_SIG)))
+    return out
+
+
+def _layout_signature(path):
     try:
         if path.lower().endswith((".xlsx", ".xlsm", ".xls")):
             xl = pd.ExcelFile(path); nm = xl.sheet_names[0]; df = xl.parse(nm, header=None, dtype=object, nrows=14)

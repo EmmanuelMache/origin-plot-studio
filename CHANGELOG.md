@@ -2,6 +2,12 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.4
+
+* **Fixed: the window froze when a large Excel workbook was added** (about 10 s for a 3 MB workbook with 50 sheets, before the reading even started). The Analysis page read the whole workbook on the window's thread to rank its templates; it is now read in the background and the templates are ranked when it is ready. The first-sheet choice and the layout signature are kept per version of the file instead of being worked out again on every click (each re-read the workbook). The longest pause measured with such a workbook went from about 10 s to under 2 s.
+* **New: a second version of a figure with every phase labelled.** When a workbook's figure plan draws its fit panels without peak labels, but its label sheet for the fits has rows for those samples, Your graphs lists the figure twice: as planned, and right after it "… (phases labelled)" with every labelled phase on the peaks of each sample.
+* **That version has the legend that was missing:** under the figure, after Observed / Calculated / Difference, a key of the letters on its peaks ("A, Alite", "B, Belite", …) in the colours of the labels - only the codes of ITS samples, with the meanings of the workbook's key table - and the workbook's own sentence on letters in brackets. The figure is made taller for it.
+
 ## 5.59.3
 
 * **New: every graph with labels on its peaks can be drawn with them or without - a "Peak labels" box.** The picture in the app, the exported files and the drawing in Origin all follow it. Curves, tick rows and data are not changed, and the peaks stay listed in Results.

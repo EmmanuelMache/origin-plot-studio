@@ -162,7 +162,7 @@ Checked on the merged code. "Test" names the automated check; where there is non
 
 Everything the app did before, on the merged code:
 
-* All 50 test files: 2 526 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
+* All 50 test files: 2 534 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
 * **Commands, menus, shortcuts:** an inventory of the merged window against the window of 5.56.0 — no entry of the File, View, Tools or Help menu is missing (30 / 45 / 27 / 9 entries), none of the 33 keyboard shortcuts, and no command of the command search except the five that were buttons of the old Start here page and have a renamed equivalent.
 * **The app's own update check** (`self_update.check`, merged against 5.56.0): the same Origin commands for 10 of 10 example files; no program file of 5.56.0 is missing.
 
@@ -234,6 +234,13 @@ Tested in `tests/test_workbook_editing.py` (76 checks), `tests/test_workspace_ac
 3. Send to PowerPoint / Word through Windows automation into the open presentation or document, with the file route as fall-back. **Not run against PowerPoint or Word** - there is neither here; the calls are checked against stand-ins that record them.
 4. Each graph of a multi-graph figure for itself: Select range, the calculation on a selection, Reset axes. Zoom and Pan already acted on the graph under the mouse; graphs that share an x axis by design (stacked panels) still move together in x.
 5. Analysis: Delete on the file list; Remove carries through the app.
+
+### Freeze on adding a workbook; labelled second version with its key, 5.59.4
+
+Tested in `tests/test_peak_labels.py` (46 checks, 8 new).
+
+1. Measured with a 3 MB workbook of 50 sheets (offscreen, Linux): the window's thread was blocked 10.3 s by `TemplatesPage.filter_templates` → `ticked_tables` → a full parse; and 2-4 s more per click by `_best_sheet` and `layout_signature`. Now `ticked_tables` skips a workbook that is being read (`workbook_cache.warm`, background thread) and ranks again when `workbook_cache.ready`; `_best_sheet` and `layout_signature` are kept per version of the file. Longest pause after the change: 1.8 s.
+2. `smart_plots.labelled_version(path, rec, f)`: the figure with `labels` set on every fit panel planned without, when `label_has_rows`; listed after the original as `name + LABELLED_SUFFIX`. `_add_phase_key` builds the key with `auto_recipe._legend_codes` from the label rows of the figure's own samples, the key table meanings (`colour_keys`) and `bracket_note`.
 
 ### Peak labels on or off, 5.59.3
 

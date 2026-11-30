@@ -86,9 +86,10 @@ xr = np.linspace(10, 40, 600)
 def prof(k):
     y = 100 + sum(h * np.exp(-(xr - p_) ** 2 / 0.02) for p_, h in ((15.0 + k, 900), (22.0, 500 + 100 * k), (31.0 - k, 700)))
     return pd.DataFrame({"2theta_deg": xr, "Yobs": y, "Ycalc": y * 0.99, "Ydiff": y * 0.01})
-labs = pd.DataFrame({"Sample": ["Alpha"] * 2 + ["Beta"] * 3, "Label": ["KA1", "KA2", "QB1", "QB2", "QB3"], "2θ (°)": [15.0, 22.0, 16.0, 22.0, 30.0],
-                     "Peak top (counts)": [1000, 600, 1000, 700, 800], "Label height (counts)": [1080, 680, 1080, 780, 880], "Stagger level": [0] * 5, "Colour (hex)": ["#000000"] * 5})
-sheets = {"PA": prof(0), "PB": prof(1), "PC": prof(2), "L": labs}
+labs = pd.DataFrame({"Sample": ["Alpha"] * 2 + ["Beta"] * 3 + ["Delta"], "Label": ["KA1", "KA2", "QB1", "QB2", "QB3", "ZZ"], "2θ (°)": [15.0, 22.0, 16.0, 22.0, 30.0, 25.0],
+                     "Peak top (counts)": [1000, 600, 1000, 700, 800, 500], "Label height (counts)": [1080, 680, 1080, 780, 880, 580], "Stagger level": [0] * 6, "Colour (hex)": ["#000000"] * 6})
+sheets = {"PA": prof(0), "PB": prof(1), "PC": prof(2), "L": labs,
+          "Key": pd.DataFrame({"Label_code": ["KA1", "KA2", "QB1", "QB2", "QB3"], "Meaning": ["generated phase one", "generated phase two", "generated phase three", "generated phase four", "generated phase five"]})}
 def fitpanel(col, letter, sheet, title, **more):
     return dict({"cell": [0, col], "type": "rietveld", "letter": letter, "title": title, "profile": sheet, "x": "2theta_deg", "obs": "Yobs", "calc": "Ycalc", "diff": "Ydiff", "xlim": [10, 40]}, **more)
 fr = {"name": "GEN_fits", "width_mm": 240, "height_mm": 90, "layout": {"rows": [1], "cols": [1, 1, 1]}, "panels": [
@@ -140,7 +141,55 @@ check("right click on a panel offers the same: 'Peak labels: hide / show (this p
 cit.fmt = {"peak_labels": False}; cit.build(w.opt); t8, _f = fig_texts()
 check("a saved style or session that says 'no peak labels' for the figure is honoured", not ((A | B) & t8))
 cit.fmt = {}; cit.build(w.opt)
+# ---------------------------------------------------------------- a second version with every phase labelled
+fr2 = {"name": "GEN_six", "width_mm": 240, "height_mm": 90, "layout": {"rows": [1], "cols": [1, 1, 1]}, "panels": [
+    fitpanel(0, "(a)", "PA", "Alpha"), fitpanel(1, "(b)", "PB", "Beta"), fitpanel(2, "(c)", "PC", "Gamma")]}
+rec2 = {"figures": [dict(fr, name="GEN_fits"), fr2], "phases": []}
+v2 = sp.labelled_version(pathC, rec2, fr2)
+check("a figure whose fit panels are drawn without labels, while the workbook's fit label sheet has rows for them: a second version with the phases labelled",
+      v2 is not None and v2["name"] == "GEN_six" + sp.LABELLED_SUFFIX and [bool(p_.get("labels")) for p_ in v2["panels"]] == [True, True, False]
+      and v2["panels"][1]["labels"]["sample"] == "Beta" and not any(p_.get("labels") for p_ in fr2["panels"]), None if v2 is None else [p_.get("labels") for p_ in v2["panels"]])
+keys_ = [d.get("label", "").replace("$_{", "").replace("}$", "") for d in (v2 or {}).get("legend", {}).get("items", [])] if v2 else []
+check("... with a legend that says what its labels stand for: the codes on the peaks of ITS samples, with the meanings of the workbook's key table (a sample not in the figure stays out)",
+      "QB1, generated phase three" in keys_ and "KA1, generated phase one" in keys_ and not any(k_.startswith("ZZ") for k_ in keys_) and (v2 or {}).get("height_mm", 0) > fr2["height_mm"], keys_)
+fr_full = dict(fr, panels=[fr["panels"][0], dict(fr["panels"][1], labels={"sheet": "L", "sample": "Beta"}), fr["panels"][2]])
+check("... a figure whose fit panels already have all the labels the workbook holds gets no second version", sp.labelled_version(pathC, rec2, fr_full) is None)
+real_cr = sp.composed_recipe; sp.composed_recipe = lambda p_: (rec2, "test", [], "plan")
+got2 = sp.load_composed(pathC); sp.composed_recipe = real_cr
+names2 = [str(i.name) for i in got2[0]] if got2 else []
+check("loading the workbook lists the original and, right after it, the labelled version", names2[names2.index("GEN_six"):] == ["GEN_six", "GEN_six" + sp.LABELLED_SUFFIX] if "GEN_six" in names2 else False, names2)
+if got2:
+    vit = next(i for i in got2[0] if str(i.name) == "GEN_six" + sp.LABELLED_SUFFIX); vit.build(w.opt); f_v = sp.composed_draw(vit.spec); tv = {t.get_text() for a in f_v.axes for t in a.texts if t.get_text().strip()}
+    oit = next(i for i in got2[0] if str(i.name) == "GEN_six"); oit.build(w.opt); f_o = sp.composed_draw(oit.spec); to_ = {t.get_text() for a in f_o.axes for t in a.texts if t.get_text().strip()}
+    check("... the labelled version is drawn with the labels of each sample on its own panel; the original without", A <= tv and B <= tv and not ((A | B) & to_), (sorted(tv & (A | B)), sorted(to_ & (A | B))))
+    vit.fmt = {"peak_labels": False}; vit.build(w.opt); f_v2 = sp.composed_draw(vit.spec)
+    check("... and its 'Peak labels' switch still works", not ((A | B) & {t.get_text() for a in f_v2.axes for t in a.texts}))
 pf.recipe_for, pf.load_sheets = real_recipe_for, real_load_sheets
+
+# ---------------------------------------------------------------- a large workbook is read in the background before Analysis ranks it
+import workbook_cache as wc, threading
+tp = w.templates_page; xl = D / "generated_book.xlsx"
+with pd.ExcelWriter(xl) as xw:
+    pd.DataFrame({"2theta": np.linspace(10, 40, 50), "I": np.linspace(1, 2, 50)}).to_excel(xw, sheet_name="Data", index=False)
+real_sheets = wc.sheets; gate = threading.Event(); main_reads = []
+def slow_sheets(path):
+    if threading.current_thread() is threading.main_thread(): main_reads.append(path)
+    else: gate.wait(20)
+    return real_sheets(path)
+wc.sheets = slow_sheets
+from PySide6.QtCore import Qt as _Qt
+for i_ in range(tp.files.count()): tp.files.item(i_).setCheckState(_Qt.Unchecked)          # only the new workbook ticked: it is the one Analysis ranks for
+tp.extra_files.append(str(xl)); tp.refresh_files(); tp.tick_files([str(xl)])
+for _ in range(20): app.processEvents()
+check("adding a workbook that was never read: Analysis does not read it on the window's thread - it is read in the background", str(xl) not in main_reads and not wc.ready(str(xl)) and os.path.abspath(str(xl)) in wc._WARMING, main_reads)
+gate.set()
+import time as _t
+t_ = _t.time()
+while _t.time() - t_ < 20 and not wc.ready(str(xl)): app.processEvents(); _t.sleep(0.02)
+for _ in range(40): app.processEvents(); _t.sleep(0.01)
+tt_ = tp.ticked_tables(first_only=False)
+check("... once it is read, the templates are ranked for it (as before)", wc.ready(str(xl)) and any(p_ == str(xl) for p_, _t_ in tt_), ([os.path.basename(p_) for p_, _ in tt_], wc.ready(str(xl)), [tp.files.item(i).data(0x0100) for i in range(tp.files.count())][-2:]))
+wc.sheets = real_sheets
 
 # ---------------------------------------------------------------- the graphs of Analysis (templates): tagged labels, shown or hidden
 from matplotlib.figure import Figure; from matplotlib.backends.backend_agg import FigureCanvasAgg

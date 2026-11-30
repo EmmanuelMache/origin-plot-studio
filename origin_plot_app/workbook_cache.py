@@ -39,6 +39,32 @@ def sheets(path):
     return {name: frame.copy() for name, frame in book.items()}
 
 
+def ready(path):
+    """True when this version of the workbook is parsed and kept: sheets(path) returns at once."""
+    key = os.path.abspath(str(path)); stamp = _stamp(key)
+    with _GUARD: hit = _BOOKS.get(key)
+    return stamp is not None and hit is not None and hit[0] == stamp
+
+
+_WARMING = {}                         # absolute path -> threading.Event, set when the background parse ended (well or not)
+
+
+def warm(path):
+    """Parse the workbook in a background thread (once), so that the window does not stop while it is read. Returns an
+    Event that is set when the parse has ended - also when it failed: a caller then reads it itself and gets the error."""
+    key = os.path.abspath(str(path))
+    with _GUARD:
+        ev = _WARMING.get(key)
+        if ev is not None and (not ev.is_set() or ready(key)): return ev
+        ev = threading.Event(); _WARMING[key] = ev
+    def run():
+        try: sheets(key)
+        except Exception: pass
+        finally: ev.set()
+    threading.Thread(target=run, name="workbook-read", daemon=True).start()
+    return ev
+
+
 def forget(path=None):
     """Drop the kept parse of one workbook, or of all (after the file was written by the app itself)."""
     with _GUARD:

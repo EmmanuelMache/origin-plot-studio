@@ -4,7 +4,7 @@ Read this file first. It says what exists in the code now, not what is intended.
 
 ## 1. Summary
 
-* App version: **5.59.3** (branch `upgrade-v2`; `main` is the published branch the updater reads).
+* App version: **5.59.4** (branch `upgrade-v2`; `main` is the published branch the updater reads).
 * Built and run on: Linux container, Python 3.12, PySide6 (offscreen), matplotlib, pandas, numpy, scipy, openpyxl.
   **Origin not available. Windows not available.**
 * This round: publishing hygiene (no user data in the repository, private folder, privacy check before every commit);
@@ -69,6 +69,8 @@ A table with a column of words in every row is read by the Workspace loader as a
 `office_export.send_live(kind, files)` (pywin32: `GetActiveObject` / `Dispatch` of `PowerPoint.Application` / `Word.Application`), tried first on Windows by `send_to_office`, file route on any exception; tests replace `office_export._office` with stand-ins and set `w._office_live`.
 Workspace: `main_axes()`, `spans` (one SpanSelector per graph), `on_span(a, b, ax)` sets `sel_panel`, `curves(it)` reads that panel, `reset_axes()` returns 'one' / 'all' using `_home_limits` and `_last_ax` (set by `_note_graph` in `workspace_actions.install`).
 Analysis: `remove_files` uses `Workbench.deselect_inputs`; Delete shortcut on `TemplatePage.files`.
+
+5.59.4: `workbook_cache.ready(path)` / `warm(path)` (background parse; `TemplatesPage.ticked_tables` skips a workbook being read and ranks again via `_rank_when_read`); `_BEST_SHEET` cache in workspace_templates; `smart_plots._LAYOUT_SIG`; `smart_plots.labelled_version`, `LABELLED_SUFFIX`, `_add_phase_key`.
 
 5.59.3: peak labels on or off. `smart_plots.hide_labels(p)` / `show_labels(p)` / `labels_of(p)` / `has_peak_labels(obj)` / `composed_panel_labels(it, key)`; `fmt['peak_labels']` (False = none) and, per panel of a workbook figure, `fmt['panels'][key]['show_labels']`; `paper_figures.label_spec(p, recipe)`, `label_has_rows(sheets, spec)`; ribbon: `set_peak_labels(on, it=None)`, `set_panel_labels(on, key=None)`, `labels_bar()`, `ALL_PANELS`, `w.peak_labels_cb`, `w.panel_labels`; Analysis: `side_tables.PEAK_LABEL`, switch `peak_labels` in `graph_components.apply`, `GraphEditor.peak_labels`.
 

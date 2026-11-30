@@ -35,6 +35,8 @@ def _clean(name):
     m = re.match(r"^([A-Z])\.\s*(.*)", str(name)); return SHORT.get(m.group(1), m.group(2)) if m else str(name)
 
 
+_BEST_SHEET = {}                 # (sheet names, tables) -> (the sheet to show first, the tables): see _best_sheet
+
 class Tile(QFrame):
     """One preview: a file (or several) in one template in one style."""
     toggled = Signal()
@@ -591,6 +593,11 @@ class TemplatePage(QWidget):
         sheets (a recipe workbook, a guide sheet first, lookup tables …) would otherwise open on a sheet with no numbers in it."""
         names = list(sheets_dict)
         if len(names) <= 1: return names[0]
+        # the same sheets ask the same question many times (each click on the file, each refresh, the learning bar): the
+        # answer is kept with the very tables it was worked out from (held here, so they cannot be replaced unnoticed)
+        key = tuple((str(nm), id(df), getattr(df, "shape", None)) for nm, df in sheets_dict.items())
+        memo = _BEST_SHEET.get(key)
+        if memo is not None: return memo[0]
         import smart_plots as sp_
         def score(nm):
             try:
@@ -598,7 +605,10 @@ class TemplatePage(QWidget):
                 t = self.ops.data.Table(nm, sheets_dict[nm])
             except Exception: return (-1, 0)
             return (len(t.numeric), len(t.df))
-        return max(names, key=score)
+        best = max(names, key=score)
+        _BEST_SHEET[key] = (best, list(sheets_dict.values()))
+        while len(_BEST_SHEET) > 12: _BEST_SHEET.pop(next(iter(_BEST_SHEET)))
+        return best
 
     def table_of(self, path):
         """The Table of a file as the user mapped it: the chosen sheet, the ticked columns in the chosen order."""
@@ -664,12 +674,36 @@ class TemplatePage(QWidget):
     def ticked_tables(self, first_only=False):
         """first_only: stop at the first ticked file that reads as a table (the ranking of the templates uses only that
         one unless 'all ticked files in one graph' is on) - not every ticked file is read just to rank."""
-        out = []
+        out = []; reading = []
         for p in checked(self.files):
+            if self._still_reading(p): reading.append(p); continue       # a large workbook is read in the background first: the window does not stop meanwhile
             try: out.append((p, self.table_of(p)[0]))
             except Exception: pass
             if first_only and out: break
+        if reading: self._rank_when_read(reading)
         return out
+
+    def _still_reading(self, path):
+        """True while an Excel workbook that was never read is being read in the background (started here). A file that is
+        read already, a text file, or one whose reading failed: False - it is read (or its error is met) as before."""
+        if not str(path).lower().endswith((".xlsx", ".xlsm", ".xls")) or path in self.tables: return False
+        try:
+            import workbook_cache as wc
+            if wc.ready(path): return False
+            ev = wc.warm(path); return not ev.is_set()
+        except Exception: return False
+
+    def _rank_when_read(self, paths):
+        """Rank the templates again once these workbooks are read (checked a few times a second; nothing waits)."""
+        if getattr(self, "_rank_timer_on", False): return
+        self._rank_timer_on = True
+        if self.isVisible(): self.ws.set_status("Reading " + ", ".join(os.path.basename(p) for p in paths[:3]) + (" …" if len(paths) > 3 else "") + " in the background - the window stays usable.")
+        def check():
+            if any(self._still_reading(p) for p in paths): QTimer.singleShot(200, check); return
+            self._rank_timer_on = False
+            try: self.filter_templates()
+            except Exception: pass
+        QTimer.singleShot(200, check)
 
     def filter_templates(self):
         q = self.find.text().strip().lower(); sec = self.field.currentData(); src = self.source.currentText(); st = self.state.currentText(); rank = {}
