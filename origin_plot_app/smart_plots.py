@@ -46,7 +46,7 @@ def apply_style():
                                 "axes.unicode_minus": True, "savefig.facecolor": "white", "figure.facecolor": "white", "lines.solid_capstyle": "round", "lines.solid_joinstyle": "round",
                                 "text.color": "black", "axes.labelcolor": "black", "xtick.color": "black", "ytick.color": "black", "axes.edgecolor": "black"})
 NAVY = (0, 0, 139)
-VERSION = "5.59.7"
+VERSION = "5.59.8"
 PROVENANCE_VERSION = "v5.15.0"          # the version written into the provenance file of every figure
 
 class Cancelled(Exception):
@@ -2850,25 +2850,40 @@ def labelled_version(path, rec, f):
     return v
 
 
-def _crowded_window(sheets, lspec, xlim, width, least=3):
-    """[a, b]: the window of 'width' (in x) inside xlim that holds the most label rows of this panel's sample - the crowded
-    part a zoom is for. None with fewer than 'least' labels in the best window or no label sheet. Only the workbook's rows count."""
+def _crowded_window(sheets, lspec, xlim, width, least=3, exclude=()):
+    """[a, b]: the window of 'width' (in x) inside xlim where the peaks of the most DIFFERENT phases of this panel's sample
+    lie (then: the most labels) - the overlap a zoom is for, often a main peak with the small peaks of other phases beside
+    it; a single strong peak alone is clear without a zoom. Codes in 'exclude' (internal standards) do not count. None
+    when the best window has fewer than two phases and fewer than 'least' labels, or there is no label sheet."""
     import paper_figures as pf
     if not lspec or not isinstance(lspec, dict) or not lspec.get("sheet"): return None
     try:
         book = pf.Book(sheets); df = book.sheet(lspec["sheet"]); cx = book.col(df, {"contains": "2theta", "not": ["height", "top"]}, lspec["sheet"]); cs = book.col(df, "Sample", lspec["sheet"], optional=True)
         if lspec.get("sample") and cs is not None:
             w_ = pf.norm(lspec["sample"]); df = df[df[cs].map(lambda v: pf._same_sample(w_, pf.norm(v)))]
-        xs = sorted(float(v) for v in pd.to_numeric(df[cx], errors="coerce").dropna() if xlim[0] <= float(v) <= xlim[1])
+        cl = book.col(df, "Label", lspec["sheet"], optional=True)
+        rows = [(float(v), str(t) if cl is not None else "") for v, t in zip(pd.to_numeric(df[cx], errors="coerce"), (df[cl] if cl is not None else [""] * len(df))) if v == v and xlim[0] <= float(v) <= xlim[1]]
     except Exception: return None
-    if len(xs) < least: return None
-    best = None
-    for i, a in enumerate(xs):                                                  # windows that start just before a label
-        lo = max(float(xlim[0]), min(a - 0.08 * width, float(xlim[1]) - width)); hi = lo + width
-        k = sum(1 for v in xs if lo <= v <= hi)
-        if best is None or k > best[0]: best = (k, lo, hi)
-    if best is None or best[0] < least: return None
+    if not rows: return None
+    codes_of = lambda t: {c for c in re.split(r"[+/,\s()\[\]]+", t) if c and c not in exclude}
+    lo_x, hi_x = float(xlim[0]), float(xlim[1]); best = None
+    for a, _t in rows:                                                          # windows that begin just before a label, or end just after one
+        for lo in (a - 0.08 * width, a - 0.92 * width):
+            lo = max(lo_x, min(lo, hi_x - width)); hi = lo + width; inn = [t for v, t in rows if lo <= v <= hi]
+            ph = set().union(*[codes_of(t) for t in inn]) if inn else set()
+            sc = (len(ph), sum(1 for t in inn if codes_of(t)), len(inn))
+            if best is None or sc > best[0]: best = (sc, lo, hi)
+    if best is None or (best[0][0] < 2 and best[0][2] < least): return None
     return [round(best[1], 2), round(best[2], 2)]
+
+
+def _standards(sheets):
+    """The codes the workbook's key table calls an internal standard ('int. std.', 'internal standard')."""
+    try:
+        import auto_recipe as ar
+        _e, meaning = ar.colour_keys(sheets)
+        return {k for k, v in meaning.items() if re.search(r"int\.?\s*std|internal standard", str(v), re.I)}
+    except Exception: return set()
 
 
 FITS_SUFFIX = " (with fits)"
@@ -2907,6 +2922,7 @@ def fits_version(path, rec, f):
         except Exception: pass
     widths = [float(q_["zoom_xlim"][1]) - float(q_["zoom_xlim"][0]) for f_ in rec.get("figures") or [] for q_ in f_.get("panels") or [] if q_.get("zoom_xlim")]
     zoom_width = sorted(widths)[len(widths) // 2] if widths else 4.0                    # as wide as the workbook's own zoomed parts
+    stds = _standards(sheets)
     n = len(out); panels = []
     for i, (pn, sh, x, o, c, d) in enumerate(out):
         m = re.match(r"^\s*(\(\w+\))\s*(.*)$", str(pn.get("letter") or "")); letter, title = (m.group(1), m.group(2)) if m else (pn.get("letter"), pn.get("title") or "")
@@ -2914,7 +2930,7 @@ def fits_version(path, rec, f):
              "xlim": pn.get("xlim"), "ytitle": pn.get("ytitle") or "Counts", "xtitle": pn.get("xtitle") if i == n - 1 else None, "legend_in_panel": False, "rwp_newline": False, "gap": 0.10}
         if pn.get("labels"): q["labels"] = pn["labels"]
         q["ymax_factor"] = float(pn.get("ymax_factor") or 1.1)                         # the panel's own headroom (no zoom inset to make room for); labels still widen it when needed
-        zr_ = _crowded_window(sheets, pn.get("labels"), pn.get("xlim") or [float(sheets[sh][x].min()), float(sheets[sh][x].max())], zoom_width)
+        zr_ = _crowded_window(sheets, pn.get("labels"), pn.get("xlim") or [float(sheets[sh][x].min()), float(sheets[sh][x].max())], zoom_width, exclude=stds)
         if zr_:                                                                         # a zoomed part where most of its labelled peaks lie, from the profile itself
             q.update(zoom=sh, zoom_x=x, zoom_obs=o, zoom_calc=c, zoom_diff=d, zoom_diff_lift=True, zoom_xlim=zr_, shade=zr_, zoom_auto=True, inset_headroom=0.22, ymax_factor=1.8)
         r_ = SD.rwp_for(sh, rwp) if rwp else None
@@ -3001,8 +3017,67 @@ def composed_panel_fmt(f, fmt):
     panels = []
     for pn in f.get("panels") or []:
         ov = {**defaults, **(po.get("*") or {}), **(po.get(composed_panel_key(pn)) or {})}
-        panels.append({**pn, **ov} if ov else pn)
+        q = {**pn, **ov} if ov else pn
+        if ov: q = _zoom_override(pn, q)
+        panels.append(q)
     return {**f, "panels": panels}
+
+
+def _zoom_override(pn, q):
+    """Your zoom of one panel on top of the recipe: off (no inset and no shaded band), a zoom added where the figure has
+    none (from the panel's own curves: a fit's profile, or the pattern itself), or another range for its zoom."""
+    if q.get("zoom") is False:
+        q = dict(q); q.pop("shade", None); q.pop("zoom_add", None); return q
+    zr = q.get("zoom_xlim")
+    if q.get("zoom_add") and zr:
+        q = dict(q, shade=list(zr), zoom_auto=False)
+        if pn.get("type") == "rietveld" and not pn.get("zoom") and q.get("profile") and q.get("obs") and q.get("calc"):
+            q.update(zoom=q["profile"], zoom_x=q.get("x", 0), zoom_obs=q["obs"], zoom_calc=q["calc"], inset_headroom=q.get("inset_headroom", 0.22),
+                     ymax_factor=max(float(q.get("ymax_factor") or 1.8), 1.8))
+            if q.get("diff"): q.update(zoom_diff=q["diff"], zoom_diff_lift=True)
+        elif pn.get("type") is None:
+            q["ymax_factor"] = max(float(q.get("ymax_factor") or 1.1), 1.8)        # room for the inset above the curve
+        return q
+    if zr and pn.get("zoom") and list(zr) != list(pn.get("zoom_xlim") or []): q = dict(q, shade=list(zr), zoom_auto=False)      # another range for a zoom the figure has
+    return q
+
+
+def composed_zoomable(it, key):
+    """(kind, has_zoom_now): kind 'planned' (the figure plan has a zoom here), 'addable' (a fit or a pattern panel that can
+    get one), or None; has_zoom_now: a zoom is drawn in this panel at present."""
+    _p, rec, f = it.det.get("_composed", (None, None, {})) if getattr(it, "det", None) else (None, None, {})
+    pn = next((p for p in f.get("panels") or [] if composed_panel_key(p) == key), None)
+    if pn is None: return None, False
+    pe = next((p for p in composed_panel_fmt(f, getattr(it, "fmt", None) or {}).get("panels") or [] if composed_panel_key(p) == key), pn)
+    if pn.get("zoom"): return "planned", bool(pe.get("zoom"))
+    if (pn.get("type") == "rietveld" and pn.get("profile")) or (pn.get("type") is None and pn.get("series") and pn.get("layout_mode") != "stacked_offset"):
+        return "addable", bool(pe.get("zoom_add") and pe.get("zoom_xlim") and pe.get("zoom") is not False)
+    return None, False
+
+
+def composed_auto_zoom(it, key, width=4.0):
+    """A range for a zoom you add to a panel without one: where the most different phases of its labels lie (internal
+    standards left out); without labels, the busiest part of its curve. None when nothing fits."""
+    import paper_figures as pf
+    path, rec, f = it.det.get("_composed", (None, None, {}))
+    pn = next((p for p in f.get("panels") or [] if composed_panel_key(p) == key), None)
+    if pn is None: return None
+    try: sheets = getattr(it, "_working_sheets", None) or pf.load_sheets(path)
+    except Exception: return None
+    widths = [float(q_["zoom_xlim"][1]) - float(q_["zoom_xlim"][0]) for f_ in rec.get("figures") or [] for q_ in f_.get("panels") or [] if q_.get("zoom_xlim")]
+    width = sorted(widths)[len(widths) // 2] if widths else width
+    sh, xc, yc = (pn.get("profile"), pn.get("x"), pn.get("obs")) if pn.get("type") == "rietveld" else ((pn.get("series") or [{}])[0].get("sheet"), (pn.get("series") or [{}])[0].get("x"), (pn.get("series") or [{}])[0].get("y"))
+    try:
+        book = pf.Book(sheets); df = book.sheet(sh); xs = pd.to_numeric(df[book.col(df, xc, sh)], errors="coerce"); ys = pd.to_numeric(df[book.col(df, yc, sh)], errors="coerce")
+    except Exception: return None
+    xl = pn.get("xlim") or [float(xs.min()), float(xs.max())]
+    lspec = pn.get("labels") or pf.label_spec(pn, rec)
+    if isinstance(lspec, list): lspec = lspec[0] if lspec else None
+    zr = _crowded_window(sheets, lspec, xl, width, exclude=_standards(sheets)) if lspec else None
+    if zr: return zr
+    m = (xs >= xl[0]) & (xs <= xl[1]) & xs.notna() & ys.notna()
+    z = auto_zoom(xs[m].to_numpy(float), ys[m].to_numpy(float), frac=min(0.5, width / max(1e-9, float(xl[1]) - float(xl[0]))))
+    return [round(z[0], 2), round(z[1], 2)] if z else None
 
 
 def composed_panel_value(it, key, field, default):

@@ -141,6 +141,29 @@ check("right click on a panel offers the same: 'Peak labels: hide / show (this p
 cit.fmt = {"peak_labels": False}; cit.build(w.opt); t8, _f = fig_texts()
 check("a saved style or session that says 'no peak labels' for the figure is honoured", not ((A | B) & t8))
 cit.fmt = {}; cit.build(w.opt)
+
+# ---------------------------------------------------------------- zoomed parts: remove, add, your range
+shown(cit); app.processEvents()
+def insets(it): f_ = sp.composed_draw(it.spec); return [len(a.child_axes) for a in f_.axes if a.get_title(loc="left")], f_
+check("a fit panel planned without a zoomed part can get one: the Panel row has 'Zoomed part' and a range box", w.panel_zoom_cb.isVisibleTo(w) and w.panel_zoom_rng.isVisibleTo(w)
+      and sp.composed_zoomable(cit, "(a)") == ("addable", False) and insets(cit)[0] == [0, 0, 0], insets(cit)[0])
+w.panel_combo.setCurrentText("(a)"); app.processEvents(); w.panel_zoom_cb.setChecked(True); app.processEvents()
+zr_a = (fmt(cit).get("panels") or {}).get("(a)", {}).get("zoom_xlim")
+n_a, f_a = insets(cit)
+check("tick it: panel (a) gets a zoomed part where its labelled peaks crowd, drawn from its own profile, with the shaded band; the others are unchanged",
+      zr_a is not None and n_a == [1, 0, 0] and zr_a[0] <= 15.0 <= zr_a[1] and w.panel_zoom_rng.text() == f"{zr_a[0]:g}-{zr_a[1]:g}", (zr_a, n_a, w.panel_zoom_rng.text()))
+w.panel_zoom_rng.setText("20-25"); w.panel_zoom_rng.returnPressed.emit(); app.processEvents()
+n_r, f_r = insets(cit); ins_r = [c for a in f_r.axes for c in a.child_axes][0]
+check("type a range (20-25, Enter): the zoomed part shows exactly that range", (fmt(cit).get("panels") or {}).get("(a)", {}).get("zoom_xlim") == [20.0, 25.0] and tuple(round(v, 6) for v in ins_r.get_xlim()) == (20.0, 25.0), fmt(cit))
+w.panel_zoom_cb.setChecked(False); app.processEvents(); n_o, f_o = insets(cit)
+check("untick it: the zoomed part AND its shaded band are gone", n_o == [0, 0, 0] and not any(p_.get("shade") for p_ in sp.composed_panel_fmt(cit.det["_composed"][2], fmt(cit))["panels"]), fmt(cit))
+w.panel_combo.setCurrentText("All panels"); app.processEvents(); w.panel_zoom_rng.setText("16-20"); w.panel_zoom_rng.returnPressed.emit(); app.processEvents()
+check("'All panels' with a range: every fit panel gets a zoomed part of that range in one step", insets(cit)[0] == [1, 1, 1] and all((fmt(cit).get("panels") or {}).get(k_, {}).get("zoom_xlim") == [16.0, 20.0] for k_ in ("(a)", "(b)", "(c)")), fmt(cit))
+r_z = rb.undo(); app.processEvents()
+check("... Undo takes that step back", "Changed" in str(r_z) and insets(cit)[0] == [0, 0, 0], (r_z, fmt(cit)))
+m_z = QMenu(); rb.panel_items(m_z, cit, "(b)")
+check("right click on a panel: 'Zoomed part: add (this panel only)'", any(a_.text() == "Zoomed part: add (this panel only)" for a_ in m_z.actions()), [a_.text() for a_ in m_z.actions()])
+cit.fmt = {}; cit.build(w.opt)
 # ---------------------------------------------------------------- the zoomed part carries the labels too
 z0 = prof(0); zsheet = pd.DataFrame({"2theta_deg": z0["2theta_deg"], "Observed (counts)": z0["Yobs"], "Calculated (counts)": z0["Ycalc"], "Difference lifted (counts)": z0["Ydiff"]})
 sheets["ZA"] = zsheet
@@ -208,8 +231,18 @@ if wv is not None:
           sum(1 for a in fw.axes for l_ in a.lines if len(l_.get_xdata()) > 100) >= 6 and (A | B) <= {t.get_text() for a in fw.axes for t in a.texts})
 frp_only = dict(frp, panels=[dict(frp["panels"][0], series=[{"sheet": "Key", "x": "Label_code", "y": "Meaning"}])])
 check("... a figure whose sheets hold no fit gets no such version; neither does a figure that is a fit already", sp.fits_version(pathC, {"figures": [frp_only]}, frp_only) is None and sp.fits_version(pathC, rec2, fr2) is None)
+frx = dict(frp, panels=[dict(frp["panels"][0], zoom_add=True, zoom_xlim=[14.0, 17.0], shade=[14.0, 17.0], ymax_factor=1.8), frp["panels"][1]])
+bx = pf.Book(sheets_f); fx = pf.draw_figure(frx, bx, recp)
+zx_ = [c for a in fx.axes for c in a.child_axes]
+check("a pattern panel (measured curve only) can have a zoomed part too: the same curve in that range, with its labels",
+      len(zx_) == 1 and tuple(round(v, 6) for v in zx_[0].get_xlim()) == (14.0, 17.0) and "KA1" in [t.get_text() for t in zx_[0].texts], [t.get_text() for c in zx_ for t in c.texts])
 labs_c = pd.DataFrame({"Sample": ["Alpha"] * 5 + ["Beta"], "Label": ["G1", "G2", "G3", "G4", "G5", "G6"], "2θ (°)": [12.0, 20.5, 21.2, 22.8, 35.0, 21.0], "Label height (counts)": [1.0] * 6})
 cw = sp._crowded_window({"LC": labs_c}, {"sheet": "LC", "sample": "Alpha"}, [10.0, 40.0], 4.0)
+labs_s = pd.DataFrame({"Sample": ["Alpha"] * 6, "Label": ["Z", "Z", "Z", "Q", "Mc", "Or"], "2θ (°)": [31.7, 34.4, 32.5, 26.6, 30.4, 30.1], "Label height (counts)": [1.0] * 6})
+ws_ = sp._crowded_window({"LS": labs_s}, {"sheet": "LS", "sample": "Alpha"}, [10.0, 40.0], 4.0, exclude={"Z"})
+check("the zoom goes where the most DIFFERENT phases lie (a main peak with the small peaks of other phases beside it), not where an internal standard crowds",
+      ws_ is not None and ws_[0] <= 26.6 and ws_[1] >= 30.4, ws_)
+check("... the workbook's key table tells the internal standards", sp._standards({"Key": pd.DataFrame({"Label_code": ["Z", "Q"], "Meaning": ["zincite (int. std.)", "quartz"]})}) == {"Z"})
 check("a zoom where the workbook gives none: the 4° window holding the most labelled peaks of THAT sample", cw is not None and cw[0] <= 20.5 and cw[1] >= 22.8 and abs((cw[1] - cw[0]) - 4.0) < 0.02, cw)
 check("... none for a sample with too few labels (nothing to zoom on)", sp._crowded_window({"LC": labs_c}, {"sheet": "LC", "sample": "Beta"}, [10.0, 40.0], 4.0) is None)
 sheets_f["L"] = pd.concat([labs, pd.DataFrame({"Sample": ["Alpha"] * 2, "Label": ["KA3", "KA4"], "2θ (°)": [15.4, 16.1], "Peak top (counts)": [300, 280], "Label height (counts)": [380, 360],

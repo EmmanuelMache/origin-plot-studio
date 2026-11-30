@@ -2,6 +2,15 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.8
+
+* **Zoomed parts: remove them, add them, choose their range.** In a figure of a workbook, the *Panel:* row has *Zoomed part* and a range box beside it, for the panel you choose or for *All panels*:
+  * untick *Zoomed part* to remove the zoom of that panel - its shaded band goes too;
+  * tick it on a panel without one (a fit, or a measured pattern such as the raw materials) to add one;
+  * type a range (e.g. 27-31) and press Enter to set or move it.
+  Right click on a panel offers *Zoomed part: add / remove (this panel only)*. Each change is one step for Ctrl+Z. The zoom, its labels and its band are drawn in the files and in Origin too.
+* **Where the app places a zoom it chooses itself:** where the peaks of the most different phases lie - a main peak together with the small peaks of other phases beside it - not where the most labels are. Internal standards (named so in the workbook's key table, e.g. "zincite (int. std.)") do not count. For a raw material whose most labelled region was the internal standard's, the zoom moves to its main peak with the minor phases beside it.
+
 ## 5.59.7
 
 * **The "(with fits)" version has zoomed parts too.** Where the workbook gives no zoom range for a panel, the zoom goes where most of that sample's labelled peaks lie, as wide as the workbook's own zoomed parts (4° when it has none), with the shaded band on the pattern, its labels, and the difference drawn just under the curves (as a "difference lifted" column would). The figure's notes say that the app chose the range. A panel with fewer than three labels gets no zoom.

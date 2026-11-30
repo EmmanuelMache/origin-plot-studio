@@ -887,11 +887,10 @@ class Ribbon(QWidget):
 
     def panel_items(self, m, it, key):
         """Right click inside one panel of a figure with several (Fig_C, Fig_D ...): change that panel alone, the others stay."""
-        has_zoom = sp.composed_panel_value(it, key, "zoom", None)
-        if has_zoom is not None:                                      # only offered when this panel has a zoomed part to switch
-            on = bool(has_zoom)
-            m.addAction("Zoomed part: switch off (this panel only)" if on else "Zoomed part: switch on (this panel only)",
-                        lambda: self.set_panel_fmt(key, zoom=False if on else None))
+        zkind, znow = sp.composed_zoomable(it, key)
+        if zkind is not None:                                         # switch it off, put it back, or add one where the figure has none
+            m.addAction("Zoomed part: remove (this panel only)" if znow else ("Zoomed part: add (this panel only)" if zkind == "addable" else "Zoomed part: switch on (this panel only)"),
+                        lambda: self.set_panel_zoom(not znow, key))
         import paper_figures as pf
         dots = sp.composed_panel_value(it, key, "obs_style", pf.OBS_STYLE) != "line"
         m.addAction("Observed: draw as a line, not dots (this panel only)" if dots else "Observed: draw as dots (this panel only)",
@@ -1002,9 +1001,56 @@ class Ribbon(QWidget):
         it = self.item()
         if it is None or getattr(it, "kind", "") != sp.COMPOSED_KIND:
             return []
-        fit = set(self.composed_panel_keys()); lab = set(self.composed_label_keys())
+        fit = set(self.composed_panel_keys()); lab = set(self.composed_label_keys()); zm = set(self.composed_zoom_keys())
         _p, _r, f = it.det.get("_composed", (None, None, {}))
-        return [k for k in (sp.composed_panel_key(pn) for pn in f.get("panels") or []) if k in fit or k in lab]
+        return [k for k in (sp.composed_panel_key(pn) for pn in f.get("panels") or []) if k in fit or k in lab or k in zm]
+
+    def composed_zoom_keys(self):
+        """The panels of the workbook figure on show that have a zoomed part, or can get one (a fit, a pattern)."""
+        it = self.item()
+        if it is None or getattr(it, "kind", "") != sp.COMPOSED_KIND:
+            return []
+        _p, _r, f = it.det.get("_composed", (None, None, {}))
+        return [k for k in (sp.composed_panel_key(pn) for pn in f.get("panels") or []) if sp.composed_zoomable(it, k)[0]]
+
+    def set_panel_zoom(self, on, key=None, rng=None):
+        """The zoomed part of one panel (or of all panels) on or off. A panel the figure plan gives no zoom gets one: in your
+        range, else where the most different phases of its labels lie (internal standards left out), else in the busiest
+        part of its curve. Off: no zoom and no shaded band. One step to undo."""
+        it = self.item()
+        if it is None or getattr(it, "kind", "") != sp.COMPOSED_KIND:
+            return self._say("Show a figure of a workbook first.")
+        key = key or self.panel_key(); keys = self.composed_zoom_keys() if key == ALL_PANELS else [key]
+        per, none = {}, []
+        for k_ in keys:
+            kind, _now = sp.composed_zoomable(it, k_)
+            if kind is None: continue
+            if not on: per[k_] = {"zoom": False, "zoom_add": None}; continue
+            if kind == "planned":
+                per[k_] = {"zoom": None, "zoom_add": None}
+                if rng: per[k_]["zoom_xlim"] = list(rng)
+                continue
+            zr = list(rng) if rng else (sp.composed_panel_value(it, k_, "zoom_xlim", None) or sp.composed_auto_zoom(it, k_))
+            if not zr: none.append(k_); continue
+            per[k_] = {"zoom": None, "zoom_add": True, "zoom_xlim": [float(zr[0]), float(zr[1])]}
+        if not per:
+            return self._say("This panel has no curve to zoom into." if not none else "No range found for a zoomed part: type one, e.g. 31-35, and press Enter.")
+        r = self.set_panel_fmt(key, _per_key=per)
+        self.composed_bar()
+        if none: self._say("No zoomed part added to " + ", ".join(none) + ": type a range for it.")
+        return r
+
+    def set_panel_zoom_range(self, text, key=None):
+        """A range typed beside 'Zoomed part' (e.g. 27-31): the zoomed part of this panel (or all panels) shows it - added
+        where there was none."""
+        import re as _re
+        m = _re.findall(r"(?<![\d.,])-?\d+(?:[.,]\d+)?", text or "")            # '26-31' is 26 to 31, not 26 and -31
+        if len(m) < 2:
+            return self._say("Type the range of the zoomed part as two numbers, e.g. 31-35.")
+        a, b = sorted(float(v.replace(",", ".")) for v in m[:2])
+        if not b > a:
+            return self._say("The range needs two different numbers, e.g. 31-35.")
+        return self.set_panel_zoom(True, key, rng=[a, b])
 
     def panel_key(self):
         return self.w.panel_combo.currentText()
@@ -1047,14 +1093,16 @@ class Ribbon(QWidget):
     def composed_bar(self):
         """A figure with several panels (Fig_C, Fig_D ...): pick one and change it alone - the zoomed part, the observed
         curve as dots or a line, the difference row - without touching the others."""
-        it = self.item(); w = self.w; fit_keys = self.composed_panel_keys(); lab_keys = self.composed_label_keys()
-        keys = self.composed_bar_keys() if lab_keys else list(fit_keys)
-        show = len(fit_keys) > 1 or bool(lab_keys)
-        fit_row = len(fit_keys) > 1 or (bool(fit_keys) and bool(lab_keys))
+        it = self.item(); w = self.w; fit_keys = self.composed_panel_keys(); lab_keys = self.composed_label_keys(); zoom_keys = self.composed_zoom_keys()
+        keys = self.composed_bar_keys() if (lab_keys or zoom_keys) else list(fit_keys)
+        show = len(fit_keys) > 1 or bool(lab_keys) or bool(zoom_keys)
+        fit_row = len(fit_keys) > 1 or (bool(fit_keys) and (bool(lab_keys) or bool(zoom_keys)))
         for wd in (w.panel_lab, w.panel_combo):
             wd.setVisible(show)
-        for wd in (w.panel_zoom_cb, w.panel_dots, w.panel_diff, w.panel_ticks):
+        for wd in (w.panel_dots, w.panel_diff, w.panel_ticks):
             wd.setVisible(show and fit_row)
+        for wd in (w.panel_zoom_cb, w.panel_zoom_rng):
+            wd.setVisible(show and bool(zoom_keys))
         w.panel_labels.setVisible(show and bool(lab_keys))
         if not show:
             return
@@ -1073,26 +1121,29 @@ class Ribbon(QWidget):
         w.panel_labels.setToolTip(("The labels on the peaks of this panel (from the label sheet of the workbook), on or off. The curves, the tick rows and the data stay as they are; the "
                                    "picture, the files and the drawing in Origin all follow this switch") if can_lab else "The workbook has no peak labels for this panel (no label sheet with rows for its sample)")
         w.panel_labels.blockSignals(True); w.panel_labels.setChecked(can_lab and all(o_ for c_, o_ in states if c_)); w.panel_labels.blockSignals(False)
-        is_fit = every or key in fit_keys
-        for wd in (w.panel_zoom_cb, w.panel_dots, w.panel_diff, w.panel_ticks):
+        zk = zoom_keys if every else [k_ for k_ in [key] if k_ in zoom_keys]
+        zs = [sp.composed_zoomable(it, k_) for k_ in zk]
+        w.panel_zoom_cb.setEnabled(bool(zk)); w.panel_zoom_rng.setEnabled(bool(zk))
+        w.panel_zoom_cb.setToolTip(("The zoomed part (inset) of " + ("every panel" if every else "this panel") + ": tick to show it - a panel without one gets one, where the most different "
+                                    "phases of its labels lie (or in the range you type beside it) - untick to remove it and its shaded band") if zk else "This panel has no curve to zoom into")
+        w.panel_zoom_cb.blockSignals(True); w.panel_zoom_cb.setChecked(bool(zs) and all(now_ for _k, now_ in zs)); w.panel_zoom_cb.blockSignals(False)
+        cur_rng = sp.composed_panel_value(it, zk[0], "zoom_xlim", None) if len(zk) == 1 and zs[0][1] else None
+        w.panel_zoom_rng.setText(f"{float(cur_rng[0]):g}-{float(cur_rng[1]):g}" if cur_rng else "")
+        is_fit = (every and bool(fit_keys)) or key in fit_keys
+        for wd in (w.panel_dots, w.panel_diff, w.panel_ticks):
             wd.setEnabled(is_fit)
-        if not is_fit:                                                # a panel that is not a fit (a pattern, a stack): only its labels can be switched here
-            for wd in (w.panel_zoom_cb, w.panel_dots, w.panel_diff, w.panel_ticks):
+        if not is_fit:                                                # a panel that is not a fit (a pattern, a stack): its labels and its zoomed part
+            for wd in (w.panel_dots, w.panel_diff, w.panel_ticks):
                 wd.setToolTip("Only a fit panel (observed and calculated curves) has this part")
             return
         if every:                                                     # every fit panel at once: a box is ticked when all of them have that part on
             pf_ = __import__("paper_figures")
-            zs = [sp.composed_panel_value(it, k_, "zoom", None) for k_ in fit_keys]; ts = [bool(sp.composed_panel_value(it, k_, "ticks", None)) for k_ in fit_keys]
-            for wd, on_, en_, tip in ((w.panel_zoom_cb, all(bool(z_) for z_ in zs if z_ is not None), any(z_ is not None for z_ in zs), "The zoomed part (inset) of every fit panel - on or off"),
-                                      (w.panel_dots, all(sp.composed_panel_value(it, k_, "obs_style", pf_.OBS_STYLE) != "line" for k_ in fit_keys), True, "The observed curve of every fit panel as dots, or as a line"),
+            ts = [bool(sp.composed_panel_value(it, k_, "ticks", None)) for k_ in fit_keys]
+            for wd, on_, en_, tip in ((w.panel_dots, all(sp.composed_panel_value(it, k_, "obs_style", pf_.OBS_STYLE) != "line" for k_ in fit_keys), True, "The observed curve of every fit panel as dots, or as a line"),
                                       (w.panel_diff, all(bool(sp.composed_panel_value(it, k_, "show_diff", True)) for k_ in fit_keys), True, "The difference row of every fit panel - on or off"),
                                       (w.panel_ticks, any(ts) and all(bool(sp.composed_panel_value(it, k_, "show_ticks", True)) for k_, t_ in zip(fit_keys, ts) if t_), any(ts), "The phase tick rows of every fit panel - on or off")):
                 wd.setEnabled(bool(en_)); wd.setToolTip(tip); wd.blockSignals(True); wd.setChecked(bool(en_ and on_)); wd.blockSignals(False)
             return
-        has_zoom = sp.composed_panel_value(it, key, "zoom", None)
-        w.panel_zoom_cb.setEnabled(has_zoom is not None)
-        w.panel_zoom_cb.setToolTip("This panel's zoomed part (inset) - on or off" if has_zoom is not None else "This panel has no zoomed part to switch")
-        w.panel_zoom_cb.blockSignals(True); w.panel_zoom_cb.setChecked(bool(has_zoom)); w.panel_zoom_cb.blockSignals(False)
         w.panel_dots.blockSignals(True); w.panel_dots.setChecked(sp.composed_panel_value(it, key, "obs_style", __import__("paper_figures").OBS_STYLE) != "line"); w.panel_dots.blockSignals(False)
         w.panel_diff.blockSignals(True); w.panel_diff.setChecked(bool(sp.composed_panel_value(it, key, "show_diff", True))); w.panel_diff.blockSignals(False)
         has_ticks = bool(sp.composed_panel_value(it, key, "ticks", None))
@@ -1345,7 +1396,10 @@ def install(w):
     w.panel_combo = QComboBox(); w.panel_combo.setToolTip("Which panel of this figure the three settings beside it change")
     w.panel_combo.currentIndexChanged.connect(lambda *_: rb.composed_bar())
     w.panel_zoom_cb = QCheckBox("Zoomed part")
-    w.panel_zoom_cb.toggled.connect(lambda on: rb.set_panel_fmt(w.panel_combo.currentText(), zoom=None if on else False))
+    w.panel_zoom_cb.toggled.connect(lambda on: rb.set_panel_zoom(on))
+    w.panel_zoom_rng = QLineEdit(); w.panel_zoom_rng.setPlaceholderText("range, e.g. 31-35"); w.panel_zoom_rng.setFixedWidth(120)
+    w.panel_zoom_rng.setToolTip("The 2θ range of the zoomed part of this panel (or of all panels): type it and press Enter - a panel without a zoomed part gets one")
+    w.panel_zoom_rng.returnPressed.connect(lambda: rb.set_panel_zoom_range(w.panel_zoom_rng.text()))
     w.panel_dots = QCheckBox("Observed as dots"); w.panel_dots.setToolTip("On: the observed curve of this panel is drawn as dots (open circles) with a solid calculated line. Off: a plain line, with the calculated curve dashed over it")
     w.panel_dots.toggled.connect(lambda on: rb.set_panel_fmt(w.panel_combo.currentText(), obs_style="dots" if on else "line"))
     w.panel_diff = QCheckBox("Difference row"); w.panel_diff.setToolTip("Off: the difference (observed - calculated) row is left out, for this panel only")
@@ -1356,13 +1410,13 @@ def install(w):
     w.panel_labels.toggled.connect(lambda on: rb.set_panel_labels(on))
     if gt is not None and host is not None:
         pr = _HB(); pr.setSpacing(6)
-        for wd in (w.panel_lab, w.panel_combo, w.panel_zoom_cb, w.panel_dots, w.panel_diff, w.panel_ticks, w.panel_labels):
+        for wd in (w.panel_lab, w.panel_combo, w.panel_zoom_cb, w.panel_zoom_rng, w.panel_dots, w.panel_diff, w.panel_ticks, w.panel_labels):
             pr.addWidget(wd)
         pr.addStretch(1)
         k2 = next((i for i in range(host.count()) if host.itemAt(i).layout() is xr), k + 1)
         host.insertLayout(k2 + 1, pr)
         w.panel_row = pr
-        for wd in (w.panel_lab, w.panel_combo, w.panel_zoom_cb, w.panel_dots, w.panel_diff, w.panel_ticks, w.panel_labels):
+        for wd in (w.panel_lab, w.panel_combo, w.panel_zoom_cb, w.panel_zoom_rng, w.panel_dots, w.panel_diff, w.panel_ticks, w.panel_labels):
             wd.setVisible(False)
     w.list.currentRowChanged.connect(lambda *_: (rb.show_state(), rb.xrd_bar(), rb.composed_bar(), rb.labels_bar()))
     rb.show_state(); rb.xrd_bar(); rb.composed_bar(); rb.labels_bar()

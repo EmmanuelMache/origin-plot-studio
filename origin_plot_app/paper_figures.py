@@ -368,11 +368,36 @@ def _panel_xy(fig, ax, book, p, recipe, st, drawn):
     _ylim(ax, p, curves)
     if p.get("shade"): ax.axvspan(p["shade"][0], p["shade"][1], color="#000000", alpha=p.get("shade_alpha", 0.13), lw=0, zorder=0)
     obst = _names_left(ax, curves, p.get("names_left"), st) or []
-    for spec in ((p.get("labels") if isinstance(p.get("labels"), list) else [p.get("labels")]) if p.get("show_labels", True) else []):      # 'Peak labels' off for this panel: none drawn
-        if not spec: continue
+    ins = cap = None
+    if p.get("zoom_add") and p.get("zoom_xlim") and p.get("zoom") is not False:      # a zoomed part you added to this pattern panel
+        ins, cap = _xy_zoom(ax, p, st)
+        if ins is not None: obst = list(obst) + [ins]                                 # a label of the panel never hides under it
+    lspecs = [s_ for s_ in ((p.get("labels") if isinstance(p.get("labels"), list) else [p.get("labels")]) if p.get("show_labels", True) else []) if s_]      # 'Peak labels' off for this panel: none drawn
+    for spec in lspecs:
         try: _labels(ax, book, dict(spec, _ylim_fixed=bool(p.get("ylim")), collide_with=spec.get("collide_with", "own" if p.get("names_left") else "all")), curves, st, fig, obst)
         except Missing as e: book.note(f"{p.get('_fig', '')} {p.get('letter', '')}: labels not drawn, {e}")
+    if ins is not None and lspecs and p.get("zoom_labels", True): _zoom_labels(ins, book, lspecs, st, fig, cap, f"{p.get('_fig', '')} {p.get('letter', '')}")
     _letter(ax, p, st)
+
+
+def _xy_zoom(ax, p, st):
+    """The zoomed part of a pattern panel: the same curves between zoom_xlim, in an inset at the top right, with the
+    caption the fit panels have. Returns (inset, caption) or (None, None) when no curve reaches into the range."""
+    import numpy as np
+    zr = sorted(float(v) for v in p["zoom_xlim"][:2]); ins = ax.inset_axes(p.get("inset", [0.60, 0.50, 0.38, 0.46])); _apply_axes(ins, st)
+    ins.tick_params(labelsize=st["tick_label"] - 1.5, length=2); vis = []
+    for ln in list(ax.lines):
+        x_ = np.asarray(ln.get_xdata(), float); y_ = np.asarray(ln.get_ydata(), float)
+        if len(x_) <= 3 or str(ln.get_label()).startswith("_lead"): continue
+        m = (x_ >= zr[0]) & (x_ <= zr[1])
+        if m.sum() < 3: continue
+        ins.plot(x_, y_, color=ln.get_color(), lw=ln.get_linewidth(), ls=ln.get_linestyle(), zorder=3); vis.append(y_[m])
+    if not vis: ins.remove(); return None, None
+    ins.set_xlim(*zr); v = np.concatenate(vis); lo_, hi_ = float(np.nanmin(v)), float(np.nanmax(v))
+    ins.set_ylim(lo_ - 0.05 * (hi_ - lo_), hi_ + float(p.get("inset_headroom", 0.22)) * (hi_ - lo_))
+    ins.set_yticklabels([]); ins.tick_params(axis="y", labelleft=False)
+    cap = ins.text(0.5, 0.97, p.get("zoom_text", "Zoom of shaded region"), transform=ins.transAxes, ha="center", va="top", fontsize=st["tick_label"] - 2)
+    return ins, cap
 
 OKABE_ITO = ["#000000", "#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#7F7F7F"]          # safe for colour-blind readers
 
