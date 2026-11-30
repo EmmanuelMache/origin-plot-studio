@@ -162,7 +162,7 @@ Checked on the merged code. "Test" names the automated check; where there is non
 
 Everything the app did before, on the merged code:
 
-* All 50 test files: 2 559 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
+* All 50 test files: 2 564 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
 * **Commands, menus, shortcuts:** an inventory of the merged window against the window of 5.56.0 — no entry of the File, View, Tools or Help menu is missing (30 / 45 / 27 / 9 entries), none of the 33 keyboard shortcuts, and no command of the command search except the five that were buttons of the old Start here page and have a renamed equivalent.
 * **The app's own update check** (`self_update.check`, merged against 5.56.0): the same Origin commands for 10 of 10 example files; no program file of 5.56.0 is missing.
 
@@ -234,6 +234,15 @@ Tested in `tests/test_workbook_editing.py` (76 checks), `tests/test_workspace_ac
 3. Send to PowerPoint / Word through Windows automation into the open presentation or document, with the file route as fall-back. **Not run against PowerPoint or Word** - there is neither here; the calls are checked against stand-ins that record them.
 4. Each graph of a multi-graph figure for itself: Select range, the calculation on a selection, Reset axes. Zoom and Pan already acted on the graph under the mouse; graphs that share an x axis by design (stacked panels) still move together in x.
 5. Analysis: Delete on the file list; Remove carries through the app.
+
+### Send to Word / PowerPoint without freezing, 5.59.10
+
+Tested in `tests/test_workspace_actions.py` (55 checks, 5 new).
+
+1. `workspace_actions.send_to_office`: what each picture needs is read from the window (`_office_jobs`); drawing, the 600 / 300 dpi pictures (`_office_picture`), the Office automation (`office_export.send_live`) and writing the file run in a thread while the window keeps processing events; `QProgressDialog` after 0.6 s with Cancel. A graph without a final form is drawn as on show, in the window.
+2. `OFFICE_ASK_FROM = 10`: `_office_how_many` asks All / Only the graph on show / Cancel (tests set `w._office_ask`).
+3. `office_export.figure_png`: PNG compress level 3 (0.65 s instead of 0.96 s for a 600 dpi figure of six fits; 15 % larger).
+4. Measured on the owner's workbook with 104 graphs ticked (offscreen, Linux): 26 s, longest pause of the window 0.34 s. Not run: Word / PowerPoint on Windows.
 
 ### Moving between graphs without stopping, 5.59.9
 

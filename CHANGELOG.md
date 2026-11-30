@@ -2,6 +2,12 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.10
+
+* **Fixed: Send to Word / PowerPoint with many graphs ticked froze the window ("Not Responding")** until every picture was made and sent - minutes with a whole session ticked. The pictures are now made and sent away from the window: it keeps answering, a progress window says "Picture 12 of 92 …" and has **Cancel** (nothing is sent or written then).
+* **With 10 or more graphs ticked you are asked first:** all of them, only the graph on show, or cancel - a *Tick all* otherwise sends every graph of the session.
+* The pictures are made about a third faster (lighter PNG compression; the files are a little larger). Measured with a workbook of 104 graphs, all ticked: 26 s for the Word document, the window never stopped for more than 0.4 s.
+
 ## 5.59.9
 
 * **Fixed: the window stopped for seconds when moving between graphs in Workspace** (up to 12 s on the six-panel fit figure). Two causes: only 8 figures of a workbook were kept as pictures, fewer than one workbook gives, so going round them drew every figure again at each click; and placing the labels of a figure drew the whole page again for every panel and every zoom just to measure the texts. Pictures are now kept compressed (64 of them) and the texts are measured without drawing the page. Measured with a workbook of ten figures: 0.2-0.65 s on the first click of a figure, under 0.2 s afterwards; the labelled six-panel figure is drawn in under 2 s instead of 5-6 s.

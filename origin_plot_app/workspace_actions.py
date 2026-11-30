@@ -227,72 +227,158 @@ def copy_view(self):
     self.set_status("The graph on screen is copied: paste it with Ctrl+V (Word, PowerPoint, e-mail).")
 
 
-def office_pictures(self, dpi):
-    """The graphs that go to PowerPoint or Word, each as (png, width in, height in, name): the ticked graphs when two or
-    more are ticked, else the one on show. A graph is drawn in its final form (the figure that 'Save this graph' writes);
-    one that has no such form (a page of panels, a template graph) is taken as it is on show."""
+OFFICE_ASK_FROM = 10          # this many ticked graphs or more: ask first (a 'Tick all' sends every graph of the session otherwise)
+
+
+def office_targets(self):
+    """The graphs that go to PowerPoint or Word: the ticked graphs when two or more are ticked, else the one on show."""
     cur = self.current(); its = [i for i in self.ticked() if isinstance(i, (sp.Item, sp.Combined, sp.Board))]
     if len(its) < 2: its = [cur] if cur is not None else []
+    return its
+
+
+def _office_jobs(self, its, dpi):
+    """What each picture needs, read from the window now (the pictures are made afterwards, away from the window): a
+    job is (name, item, width, curve, axis, journal args) - or (name, None, png ...) for a graph that has no final form
+    and is taken as it is on show. Returns (jobs, left out)."""
     import office_export as oe
-    st = self.style(); pw = self.pub_width(); journal = self.journal.currentText(); out = []; left = []
+    cur = self.current(); st = self.style(); pw = self.pub_width(); journal = self.journal.currentText(); jobs = []; left = []
     for it in its:
-        name = str(getattr(it, "title", "") or getattr(it, "name", "") or "graph").strip(); fig = None
+        name = str(getattr(it, "title", "") or getattr(it, "name", "") or "graph").strip()
         if isinstance(it, (sp.Item, sp.Combined)) and getattr(it, "spec", None):
             try:
                 ja, _c = sp.journal_args(it, journal) if journal else ({}, "")
                 if pw: ja["width_mm"] = pw
-                fig = sp.publication_figure(it, ja.pop("width_mm", None), st.curve, st.axis, **{k: v for k, v in ja.items() if k in ("fs", "max_h_mm")})
-            except Exception: fig = None
-        if fig is None and it is cur: fig = self.fig
-        if fig is None: left.append(name); continue
-        png, w_, h_ = oe.figure_png(fig, dpi); out.append((png, w_, h_, name))
+                jobs.append({"name": name, "item": it, "width": ja.pop("width_mm", None), "curve": st.curve, "axis": st.axis,
+                             "kw": {k: v for k, v in ja.items() if k in ("fs", "max_h_mm")}, "on_show": it is cur}); continue
+            except Exception: pass
+        if it is cur: jobs.append({"name": name, "png": oe.figure_png(self.fig, dpi)}); continue
+        left.append(name)
+    return jobs, left
+
+
+def _office_picture(job, dpi):
+    """(png, width in, height in, name) of one job; None when the graph has no final form. Runs away from the window."""
+    import office_export as oe
+    if job.get("png"): png, w_, h_ = job["png"]; return png, w_, h_, job["name"]
+    try: fig = sp.publication_figure(job["item"], job["width"], job["curve"], job["axis"], **job["kw"])
+    except Exception: fig = None
+    if fig is None: return None
+    png, w_, h_ = oe.figure_png(fig, dpi); return png, w_, h_, job["name"]
+
+
+def office_pictures(self, dpi):
+    """The pictures for PowerPoint or Word (see office_targets), each (png, width in, height in, name), made here and now."""
+    jobs, left = _office_jobs(self, office_targets(self), dpi); out = []
+    for job in jobs:
+        pic = _office_picture(job, dpi)
+        if pic is None:
+            if job.get("on_show"): pic = (*__import__("office_export").figure_png(self.fig, dpi), job["name"])
+            else: left.append(job["name"]); continue
+        out.append(pic)
     return out, left
+
+
+def _office_how_many(self, n, what):
+    """'all', 'one' or None (cancelled) when many graphs are ticked. Without a window to ask in (tests): 'all'."""
+    ask = getattr(self, "_office_ask", None)
+    if callable(ask): return ask(n, what)
+    if os.environ.get("OPS_NO_OPEN"): return "all"
+    box = QMessageBox(self); box.setIcon(QMessageBox.Question); box.setWindowTitle(f"Send to {what}")
+    box.setText(f"{n} graphs are ticked. Each becomes a picture ({'600 dpi' if what == 'Word' else '300 dpi'}) - this takes a while for so many.")
+    b_all = box.addButton(f"All {n} ticked graphs", QMessageBox.AcceptRole); b_one = box.addButton("Only the graph on show", QMessageBox.AcceptRole); box.addButton(QMessageBox.Cancel)
+    box.setDefaultButton(b_one); box.exec()
+    return "all" if box.clickedButton() is b_all else "one" if box.clickedButton() is b_one else None
 
 
 def send_to_office(self, kind, path=None):
     """The graph on show (or the ticked graphs, one each) as a picture in a new PowerPoint presentation (kind 'pptx': one
-    slide per graph, 300 dpi) or a new Word document (kind 'docx': 600 dpi, at the printed size of the figure). The file is
-    written to the results folder and opened."""
+    slide per graph, 300 dpi) or a new Word document (kind 'docx': 600 dpi, at the printed size of the figure). The
+    pictures are made and sent away from the window (it stays usable, with a progress window and Cancel); with many
+    graphs ticked you are asked first. The file is written to the results folder and opened."""
+    import threading, time
+    from PySide6.QtWidgets import QProgressDialog
     import office_export as oe
-    word = kind == "docx"; what = "Word document" if word else "PowerPoint presentation"
+    word = kind == "docx"; what = "Word document" if word else "PowerPoint presentation"; prog_name = "Word" if word else "PowerPoint"; dpi = 600 if word else 300
     if self.current() is None and not self.ticked():
         self.set_status("Click a graph first."); return None
-    QApplication.setOverrideCursor(Qt.WaitCursor)
-    try:
-        pics, left = office_pictures(self, 600 if word else 300)
-        if not pics:
-            self.set_status(f"No graph could be drawn for the {what}."); return None
-        if path is None and sys.platform == "win32" and not os.environ.get("OPS_NO_OPEN") or getattr(self, "_office_live", False):
-            # straight into the PowerPoint or Word that is open (a new slide / at the cursor), as you would paste it by hand;
-            # if the program is not there or refuses, the file is written instead (below)
+    its = office_targets(self)
+    if len(its) >= OFFICE_ASK_FROM:
+        choice = _office_how_many(self, len(its), prog_name)
+        if choice is None: self.set_status(f"Nothing sent to {prog_name}."); return None
+        if choice == "one": its = [self.current()] if self.current() is not None else its[:1]
+    live = (path is None and sys.platform == "win32" and not os.environ.get("OPS_NO_OPEN")) or getattr(self, "_office_live", False)
+    try: jobs, left = _office_jobs(self, its, dpi)
+    except Exception as e: self.set_status(f"The {what} could not be written: {e}"); return None
+    if not jobs: self.set_status(f"No graph could be drawn for the {what}."); return None
+    if path is None:
+        folder = Path(self.run_folder()); folder.mkdir(parents=True, exist_ok=True)
+        base = re.sub(r'[\\/:*?"<>|]+', "_", jobs[0]["name"])[:60].strip() or "graph"
+        if len(jobs) > 1: base = f"{len(jobs)}_graphs"
+        path = folder / f"{base}.{kind}"; k = 2
+        while path.exists(): path = folder / f"{base}_{k}.{kind}"; k += 1                    # an earlier file (perhaps open in Word or PowerPoint) is never written over
+    path = str(path); pic_dir = Path(self.run_folder()) / "pictures_for_office"
+    state = {"done": 0, "cancel": False, "pics": [], "left": list(left), "error": None, "result": None, "where": "", "live_error": None, "redo": []}
+
+    def work():                                      # away from the window: draw, make the pictures, send them or write the file
+        try:
+            for job in jobs:
+                if state["cancel"]: return
+                pic = _office_picture(job, dpi)
+                if pic is None: (state["redo"] if job.get("on_show") else state["left"]).append(job if job.get("on_show") else job["name"])
+                else: state["pics"].append(pic)
+                state["done"] += 1
+            if state["cancel"] or state["redo"]: return
+            finish_()
+        except Exception as e: state["error"] = e
+
+    def finish_():
+        if not state["pics"]: return
+        if live:                                     # straight into the PowerPoint or Word that is open; if it is not there or refuses, the file is written instead
             try:
-                folder = Path(self.run_folder()) / "pictures_for_office"; folder.mkdir(parents=True, exist_ok=True); files = []
-                for k, (png, w_, h_, nm) in enumerate(pics, 1):
-                    f_ = folder / (re.sub(r'[\\/:*?"<>|]+', "_", nm)[:50].strip() + f"_{k}.png"); f_.write_bytes(png); files.append((str(f_), w_, h_, nm))
-                where = oe.send_live(kind, files)
-                self.set_status(f"Sent to {'Word' if word else 'PowerPoint'}: {where}." + (f"  (left out, no final form: {', '.join(left[:3])})" if left else ""))
-                return "live"
-            except Exception as e:
-                self.log(f"Send to {'Word' if word else 'PowerPoint'}: the open program could not be reached ({e}); a file is written instead.")
-        if path is None:
-            folder = Path(self.run_folder()); folder.mkdir(parents=True, exist_ok=True)
-            base = re.sub(r'[\\/:*?"<>|]+', "_", pics[0][3])[:60].strip() or "graph"
-            if len(pics) > 1: base = f"{len(pics)}_graphs"
-            path = folder / f"{base}.{kind}"; k = 2
-            while path.exists(): path = folder / f"{base}_{k}.{kind}"; k += 1                    # an earlier file (perhaps open in Word or PowerPoint) is never written over
-        path = str(path); (oe.write_docx if word else oe.write_pptx)(path, pics)
-    except Exception as e:
-        QApplication.restoreOverrideCursor()
-        self.set_status(f"The {what} could not be written: {e}")
-        if not os.environ.get("OPS_NO_OPEN"): QMessageBox.warning(self, f"Send to {'Word' if word else 'PowerPoint'}", f"The {what} could not be written:\n\n{e}")      # a line in the status bar alone looked like nothing had happened
-        return None
+                pic_dir.mkdir(parents=True, exist_ok=True); files = []
+                for k_, (png, w_, h_, nm) in enumerate(state["pics"], 1):
+                    f_ = pic_dir / (re.sub(r'[\\/:*?"<>|]+', "_", nm)[:50].strip() + f"_{k_}.png"); f_.write_bytes(png); files.append((str(f_), w_, h_, nm))
+                state["where"] = oe.send_live(kind, files); state["result"] = "live"; return
+            except Exception as e: state["live_error"] = e
+        (oe.write_docx if word else oe.write_pptx)(path, state["pics"]); state["result"] = path
+
+    th = threading.Thread(target=work, name="office-export", daemon=True); th.start()
+    dlg = None; t0 = time.time()
+    try:
+        while th.is_alive():                         # the window keeps answering; after a moment a progress window with Cancel
+            if dlg is None and time.time() - t0 > 0.6:
+                dlg = QProgressDialog(f"Making the pictures for the {what}…", "Cancel", 0, len(jobs), self); dlg.setWindowTitle(f"Send to {prog_name}")
+                dlg.setWindowModality(Qt.WindowModal); dlg.setMinimumDuration(0); dlg.setAutoClose(False); dlg.setAutoReset(False); dlg.show()
+            if dlg is not None:
+                dlg.setValue(min(state["done"], len(jobs)))
+                dlg.setLabelText(f"Picture {min(state['done'] + 1, len(jobs))} of {len(jobs)} for the {what}…" if state["done"] < len(jobs) else f"Sending to {prog_name}…" if live else f"Writing the {what}…")
+                if dlg.wasCanceled(): state["cancel"] = True
+            QApplication.processEvents(); time.sleep(0.03)
+        th.join()
     finally:
-        QApplication.restoreOverrideCursor()
+        if dlg is not None: dlg.close()
+    if state["redo"] and not state["cancel"] and not state["error"]:      # a graph with no final form is taken as it is on show - drawn here, in the window
+        try:
+            for job in state["redo"]: state["pics"].append((*oe.figure_png(self.fig, dpi), job["name"]))
+            finish_()
+        except Exception as e: state["error"] = e
+    left = state["left"]
+    if state["cancel"]:
+        self.set_status(f"Cancelled: nothing was sent to {prog_name} ({state['done']} of {len(jobs)} pictures were made)."); return None
+    if state["live_error"] is not None: self.log(f"Send to {prog_name}: the open program could not be reached ({state['live_error']}); a file is written instead.")
+    if state["error"] is not None or not state["result"]:
+        e = state["error"] or "no graph could be drawn"
+        self.set_status(f"The {what} could not be written: {e}")
+        if not os.environ.get("OPS_NO_OPEN"): QMessageBox.warning(self, f"Send to {prog_name}", f"The {what} could not be written:\n\n{e}")      # a line in the status bar alone looked like nothing had happened
+        return None
+    if state["result"] == "live":
+        self.set_status(f"Sent to {prog_name}: {state['where']}." + (f"  (left out, no final form: {', '.join(left[:3])})" if left else "")); return "live"
     self.last_folder = os.path.dirname(path)
     if not os.environ.get("OPS_NO_OPEN") and not getattr(self, "_office_told", False):          # said once: where the file is, in case the program does not come to the front
         self._office_told = True
-        QMessageBox.information(self, f"Send to {'Word' if word else 'PowerPoint'}", f"The {what} is written and is being opened:\n\n{path}\n\nIf {'Word' if word else 'PowerPoint'} does not come to the front, open the file from there. (This note is shown once.)")
-    self.set_status(f"{len(pics)} graph(s) as {'600 dpi pictures' if word else 'pictures, one slide each'} in {path}" + (f"  (left out, no final form: {', '.join(left[:3])})" if left else ""))
+        QMessageBox.information(self, f"Send to {prog_name}", f"The {what} is written and is being opened:\n\n{path}\n\nIf {prog_name} does not come to the front, open the file from there. (This note is shown once.)")
+    self.set_status(f"{len(state['pics'])} graph(s) as {'600 dpi pictures' if word else 'pictures, one slide each'} in {path}" + (f"  (left out, no final form: {', '.join(left[:3])})" if left else ""))
     self.open_path(path)
     return path
 

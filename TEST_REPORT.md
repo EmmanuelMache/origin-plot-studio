@@ -70,7 +70,7 @@ LabTalk commands and writes the worksheets). What could only be checked in real 
 | `tests/test_workbench_ui.py` | 15 | 0 | real widgets: projects, graphs, Workbook, save / reopen, portable projects |
 | `tests/test_workbook_editing.py` | 85 | 0 | new in 5.58.1: delete and hide in the Workbook, files off the list, the Start here selection rule |
 | `tests/test_workflows_static.py` | 112 | 0 |  |
-| `tests/test_workspace_actions.py` | 50 | 0 |  |
+| `tests/test_workspace_actions.py` | 55 | 0 |  |
 | `tests/test_workspace_main.py` | 83 | 0 |  |
 | `tests/test_workspace_qt.py` | 29 | 0 |  |
 | `tests/test_workspace_steps34.py` | 89 | 0 |  |
@@ -81,7 +81,7 @@ LabTalk commands and writes the worksheets). What could only be checked in real 
 | `tests/test_xrd_window_origin.py` | 10 | 0 |  |
 | `tests/test_zoom_pen.py` | 24 | 0 |  |
 | `xrd_scan_generator/tests/test_engine.py` | 26 | 0 |  |
-| **Total** | **2559** | **0** | 50 files |
+| **Total** | **2564** | **0** | 50 files |
 
 The updater's own regression (`self_update.check`, the new program against 5.56.0): **the same Origin commands for 10 of 10 example files.**
 `tools/check_banned.py --all`: clean.

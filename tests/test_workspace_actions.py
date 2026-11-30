@@ -203,4 +203,33 @@ OE._office = _refuse; n_files = len(list((TMP / "results").rglob("*.pptx"))); r3
 check("PowerPoint not there (or refusing): the presentation is written as a file instead, as before", isinstance(r3, str) and r3.endswith(".pptx") and os.path.isfile(r3) and len(list((TMP / "results").rglob("*.pptx"))) == n_files + 1, r3)
 OE._office = real_office; w._office_live = False
 w.tick_all(False); app.processEvents()
+# ---- many graphs ticked: asked first; made away from the window, with progress and Cancel
+import workspace_actions as WA, time as _time
+from PySide6.QtWidgets import QProgressDialog
+from PySide6.QtCore import QTimer
+real_from = WA.OFFICE_ASK_FROM; WA.OFFICE_ASK_FROM = 3
+for r_ in range(w.list.count()):
+    if isinstance(w.items[r_], sp.Item): w.list.item(r_).setCheckState(Qt.Checked)
+app.processEvents(); n_t = len([i for i in w.ticked() if isinstance(i, (sp.Item, sp.Combined, sp.Board))])
+asked = []; w._office_ask = lambda n_, what_: (asked.append((n_, what_)) or None)
+r_no = w.send_to_office("pptx")
+check("many graphs ticked: you are asked first - All of them, Only the graph on show, or Cancel; Cancel sends nothing", n_t >= 3 and asked == [(n_t, "PowerPoint")] and r_no is None and "Nothing sent" in w.status.text(), (asked, w.status.text()[:80]))
+w._office_ask = lambda n_, what_: "one"; r_one = w.send_to_office("pptx"); z1 = zipfile.ZipFile(r_one) if r_one else None
+check("... 'Only the graph on show': one slide", bool(z1) and sum(1 for n in z1.namelist() if _re.fullmatch(r"ppt/slides/slide\d+\.xml", n)) == 1)
+w._office_ask = lambda n_, what_: "all"
+real_pic = WA._office_picture
+def slow(job, dpi): _time.sleep(0.45); return real_pic(job, dpi)
+WA._office_picture = slow; beats = []; tm = QTimer(); tm.timeout.connect(lambda: beats.append(_time.time())); tm.start(40)
+def press_cancel():
+    d_ = [x for x in w.findChildren(QProgressDialog) if x.isVisible()]
+    if d_: d_[0].cancel()
+    else: QTimer.singleShot(100, press_cancel)
+QTimer.singleShot(700, press_cancel)
+n_before = len(list((TMP / "results").rglob("*.pptx"))); r_c = w.send_to_office("pptx"); tm.stop(); WA._office_picture = real_pic
+gaps = [b_ - a_ for a_, b_ in zip(beats, beats[1:])]
+check("the pictures are made away from the window: it keeps answering (no pause of a second), a progress window with Cancel appears", gaps and max(gaps) < 1.0, round(max(gaps or [0]), 2))
+check("... Cancel stops it: nothing is written or sent, and the status says how far it got", r_c is None and "Cancelled" in w.status.text() and len(list((TMP / "results").rglob("*.pptx"))) == n_before, w.status.text()[:100])
+r_all = w.send_to_office("pptx"); za = zipfile.ZipFile(r_all) if r_all else None
+check("... 'All': one slide for each ticked graph", bool(za) and sum(1 for n in za.namelist() if _re.fullmatch(r"ppt/slides/slide\d+\.xml", n)) == n_t, n_t)
+WA.OFFICE_ASK_FROM = real_from; w._office_ask = None; w.tick_all(False); app.processEvents()
 print(f"\n{ok} passed, {fail} failed"); sys.exit(1 if fail else 0)

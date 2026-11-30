@@ -91,7 +91,9 @@ def write_docx(path, pictures, max_w=TEXT_W, max_h=TEXT_H):
 def figure_png(fig, dpi):
     """(png bytes, width in, height in) of a figure as it is drawn, at 'dpi' dots per inch."""
     import io
-    buf = io.BytesIO(); w, h = fig.get_size_inches(); fig.savefig(buf, format="png", dpi=dpi, facecolor="white")
+    buf = io.BytesIO(); w, h = fig.get_size_inches()
+    try: fig.savefig(buf, format="png", dpi=dpi, facecolor="white", pil_kwargs={"compress_level": 3})      # lighter compression: about a third faster for a 600 dpi picture, a little larger
+    except TypeError: buf = io.BytesIO(); fig.savefig(buf, format="png", dpi=dpi, facecolor="white")
     return buf.getvalue(), float(w), float(h)
 
 
