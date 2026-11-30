@@ -223,6 +223,38 @@ def label_has_rows(sheets, spec):
     except Exception: return False
 
 
+def _zoom_labels(ins, book, lspec, st, fig, caption, tag):
+    """The labels of a panel also in its zoomed part: every label row whose peak lies inside the zoom range, set on its
+    peak as the zoom shows it (the 'Peak top' column; the label height when there is none), a little smaller, clear of
+    the curves, of each other and of the caption. Same rows, same colours, same switch as the labels of the panel."""
+    import numpy as np
+    curves = []
+    for l_ in ins.get_lines():
+        x_ = np.asarray(l_.get_xdata(), float); y_ = np.asarray(l_.get_ydata(), float)
+        if len(x_) > 3: curves.append((x_, y_))
+    if not curves: return 0
+    try:                                          # room above the highest peak for a label or two and the caption: the curves move down a little
+        x0, x1 = sorted(ins.get_xlim()); lo, hi = ins.get_ylim()
+        hm = max(float(np.nanmax(y_[(x_ >= x0) & (x_ <= x1)])) for x_, y_ in curves if ((x_ >= x0) & (x_ <= x1)).any())
+        if hm > lo: ins.set_ylim(lo, max(hi, hm + 0.62 * (hm - lo)))
+    except Exception: pass
+    n = 0
+    for spec in (lspec if isinstance(lspec, list) else [lspec]):
+        if not spec: continue
+        try:
+            df = book.sheet(spec["sheet"]); top = book.col(df, {"contains": "peak top"}, spec["sheet"], optional=True)
+            z = dict(spec, size=max(4.5, st["label_size"] - 1.0), collide_with="all", _ylim_fixed=False)
+            if top is not None: z["y"] = top
+            n += _labels(ins, book, z, curves, st, fig, obstacles=[caption] if caption is not None else ()) or 0
+        except Missing as e: book.note(f"{tag}: labels of the zoomed part not drawn, {e}")
+    if n and caption is not None:                 # a label still touching the caption (labels stacked on one peak): the curves go a little lower
+        for _ in range(6):
+            fig.canvas.draw(); r_ = fig.canvas.get_renderer(); cb = caption.get_window_extent(r_); gap = 0.35 * cb.height     # a small gap under the caption: the page is fitted together afterwards
+            if not any(t is not caption and t.get_text().strip() and (lambda b_: b_.x1 > cb.x0 and b_.x0 < cb.x1 and b_.y1 > cb.y0 - gap)(t.get_window_extent(r_)) for t in ins.texts): break
+            lo, hi = ins.get_ylim(); ins.set_ylim(lo, hi + 0.12 * (hi - lo))
+    return n
+
+
 def _labels(ax, book, spec, curves, st, fig, obstacles=()):
     """Peak labels from a label sheet: text at (2θ, label height), in its own colour, with a thin leader when it is staggered.
     Afterwards no label may sit on a curve or on another label: such a label goes up, step by step, and keeps its colour."""
@@ -554,6 +586,7 @@ def _block_rietveld(fig, cell, book, p, recipe, st, drawn):
         try: ttl += ("\n" if p.get("rwp_newline") else (", " if ttl else "")) + r"$\mathregular{R_{wp}}$ = " + f"{float(p['rwp']):.2f} %"
         except (TypeError, ValueError): book.note(f"{tag}: Rwp '{p['rwp']}' is not a number (left out)")
     if ttl: a1.set_title(((str(p.get("letter")) + " ") if p.get("letter") else "") + ttl, fontsize=st["axis_title"], loc="left", fontweight="bold", pad=3, linespacing=1.15)
+    ins = cap = None
     if p.get("zoom"):
         r = p.get("inset", [0.60, 0.50, 0.38, 0.46]); ins = a1.inset_axes(r); _apply_axes(ins, st); ins.tick_params(labelsize=st["tick_label"] - 1.5, length=2); zs = p["zoom"]; zr = p.get("zoom_xlim", [31, 35])
         try:
@@ -569,11 +602,13 @@ def _block_rietveld(fig, cell, book, p, recipe, st, drawn):
             if p.get("inset_headroom"): ins.set_ylim(lo_ - 0.05 * (hi_ - lo_), hi_ + float(p["inset_headroom"]) * (hi_ - lo_))     # room for the caption above the highest point
         except Exception: pass
         ins.set_yticklabels([]); ins.tick_params(axis="y", labelleft=False)
-        ins.text(0.5, 0.97, p.get("zoom_text", "Zoom of shaded region"), transform=ins.transAxes, ha="center", va="top", fontsize=st["tick_label"] - 2)
+        cap = ins.text(0.5, 0.97, p.get("zoom_text", "Zoom of shaded region"), transform=ins.transAxes, ha="center", va="top", fontsize=st["tick_label"] - 2)
     lspec = (p.get("labels") or (label_spec(p, recipe) if p.get("show_labels") is True else None)) if p.get("show_labels", True) else None
     if lspec:                                     # the panel's own labels; or, switched on for a panel planned without them, those of its sample in the workbook's label sheet
         try: _labels(a1, book, dict(lspec, _ylim_fixed=bool(p.get("ylim"))), curves, st, fig)
         except Missing as e: book.note(f"{tag}: labels not drawn, {e}")
+        if p.get("zoom") and ins is not None and p.get("zoom_labels", True):
+            _zoom_labels(ins, book, lspec, st, fig, cap, tag)
     if p.get("legend_in_panel"):
         h = _handles([d for d in drawn if d["label"] in ("Observed", "Calculated")]); a1.legend(handles=h, loc="upper left", fontsize=st["legend"], frameon=False, handlelength=1.6, borderaxespad=0.6)
     return a1

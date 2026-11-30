@@ -3,7 +3,7 @@ the evidence export. Every fixture below is SYNTHETIC (made-up headers, made-up 
 The sentinels 'ZQ-SENTINEL-SAMPLE-77' and '/home/tester/secret_project_XK9/' stand for a private sample label and a
 private project folder: they must never reach a shareable record, a contribution preview or an evidence export.
 Run:  python tests/test_learning_core.py"""
-import json, os, sqlite3, sys, tempfile, threading
+import json, os, re, sqlite3, sys, tempfile, threading
 from pathlib import Path
 TMP = Path(tempfile.mkdtemp(prefix="ops_learn_core_"))
 os.environ["OPS_PRIVATE_DIR"] = str(TMP / "private"); os.environ["OPS_LEARNING_DIR"] = str(TMP / "learning"); os.environ["OPS_NO_OPEN"] = "1"
@@ -292,7 +292,7 @@ smem = S.memory_detail(r.memory_id)
 check("save style for one panel: a 'graph_style_saved' event and a style memory with a declared target", r.outcome == O.SAVED and r.message == "Style saved" and smem["kind"] == "graph_style" and smem["recipe"]["target"] == {"scope": "panel", "panel_index": 0}
       and rows(S, "learning_events", "WHERE event_type='graph_style_saved'") != [], r)
 check("line-only keeps marker visibility and line settings - and no title, sample label, fitted result or measured value", smem["recipe"]["style"]["marker"] == {"visible": False} and smem["recipe"]["style"]["line"]["width"] == 1.5
-      and smem["recipe"]["style"]["components"] == {"markers": False, "zoom": False, "difference": True, "bragg_ticks": True} and SENT not in json.dumps(smem) and "rwp" not in json.dumps(smem) and "131" not in json.dumps(smem))
+      and smem["recipe"]["style"]["components"] == {"markers": False, "zoom": False, "difference": True, "bragg_ticks": True} and SENT not in json.dumps(smem) and "rwp" not in json.dumps(smem) and not re.search(r'(?<![\w.:-])131(\.0)?(?![\w.:-])', json.dumps(smem)))      # the measured value as a number (a random id or a time may hold the digits 131)
 check("... one sample's numerical axis limits are not kept unless explicitly included; 'normalise' is not a style", smem["recipe"]["style"]["axis"]["x"] == {"grid": False} and smem["recipe"]["style"]["switches"] == {"legend_off": True} and "include_limits" not in smem["recipe"])
 st1 = S.find_suggestions(g1p1, kinds=("graph_style",))
 check("the style is offered for that panel only: the other panel and the other graph keep their settings", len(st1) == 1 and st1[0].grade == "exact" and S.find_suggestions(g1p2, kinds=("graph_style",)) == [] and S.find_suggestions(g2, kinds=("graph_style",)) == []

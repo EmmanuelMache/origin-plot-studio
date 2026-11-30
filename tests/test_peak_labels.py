@@ -141,6 +141,23 @@ check("right click on a panel offers the same: 'Peak labels: hide / show (this p
 cit.fmt = {"peak_labels": False}; cit.build(w.opt); t8, _f = fig_texts()
 check("a saved style or session that says 'no peak labels' for the figure is honoured", not ((A | B) & t8))
 cit.fmt = {}; cit.build(w.opt)
+# ---------------------------------------------------------------- the zoomed part carries the labels too
+z0 = prof(0); zsheet = pd.DataFrame({"2theta_deg": z0["2theta_deg"], "Observed (counts)": z0["Yobs"], "Calculated (counts)": z0["Ycalc"], "Difference lifted (counts)": z0["Ydiff"]})
+sheets["ZA"] = zsheet
+frz = {"name": "GEN_zoom", "width_mm": 120, "height_mm": 90, "layout": {"rows": [1], "cols": [1]}, "panels": [
+    fitpanel(0, "(a)", "PA", "Alpha", labels={"sheet": "L", "sample": "Alpha"}, zoom="ZA", zoom_x="2theta_deg", zoom_xlim=[13.0, 17.0], shade=[13.0, 17.0], inset_headroom=0.22)]}
+def inset_texts(f_):
+    return [t.get_text() for a in f_.axes for c in a.child_axes for t in c.texts if t.get_text().strip() and "Zoom" not in t.get_text()]
+book_z = pf.Book(sheets); fz = pf.draw_figure(frz, book_z, {"figures": [frz], "phases": []}); iz = inset_texts(fz)
+check("the zoomed part of a labelled panel shows the labels of the peaks inside its range (and only those)", iz == ["KA1"], iz)
+r_ = fz.canvas.get_renderer(); capz = next(t for a in fz.axes for c in a.child_axes for t in c.texts if "Zoom" in t.get_text())
+check("... clear of the caption of the zoomed part", not any(t.get_window_extent(r_).overlaps(capz.get_window_extent(r_)) for a in fz.axes for c in a.child_axes for t in c.texts if t is not capz and t.get_text().strip()))
+sent_z = [t["text"] for L in OG.read_figure(fz)["layers"] for t in L["texts"]]
+check("... and they are sent to Origin with the zoomed part (its own layer)", sent_z.count("KA1") == 2, sent_z)
+fz2 = pf.draw_figure({**frz, "panels": [dict(frz["panels"][0], show_labels=False)]}, pf.Book(sheets), {"figures": [frz], "phases": []})
+check("'Peak labels' off for the panel: none in the zoomed part either", inset_texts(fz2) == [] and not any(t.get_text() == "KA1" for a in fz2.axes for t in a.texts))
+del sheets["ZA"]
+
 # ---------------------------------------------------------------- a second version with every phase labelled
 fr2 = {"name": "GEN_six", "width_mm": 240, "height_mm": 90, "layout": {"rows": [1], "cols": [1, 1, 1]}, "panels": [
     fitpanel(0, "(a)", "PA", "Alpha"), fitpanel(1, "(b)", "PB", "Beta"), fitpanel(2, "(c)", "PC", "Gamma")]}

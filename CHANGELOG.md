@@ -2,6 +2,11 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.5
+
+* **The zoomed parts are labelled too.** In a figure of fits whose panels carry peak labels (the "… (phases labelled)" version, or a figure planned with labels), the zoomed part of each panel now shows the labels of the peaks inside its range, from the same rows of the workbook, in the same colours, set on the peaks as the zoom shows them and kept clear of the caption "Zoom of shaded region" (the curves of the zoom move down a little to make room). They follow the *Peak labels* switch of the panel, and they are sent to Origin with the zoomed part. A figure without labels keeps clean zooms.
+* Tests: a check of the learning tests could fail by chance (it looked for three digits anywhere in a record that also holds random ids and times); it now looks for the measured value as a number.
+
 ## 5.59.4
 
 * **Fixed: the window froze when a large Excel workbook was added** (about 10 s for a 3 MB workbook with 50 sheets, before the reading even started). The Analysis page read the whole workbook on the window's thread to rank its templates; it is now read in the background and the templates are ranked when it is ready. The first-sheet choice and the layout signature are kept per version of the file instead of being worked out again on every click (each re-read the workbook). The longest pause measured with such a workbook went from about 10 s to under 2 s.

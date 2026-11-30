@@ -162,7 +162,7 @@ Checked on the merged code. "Test" names the automated check; where there is non
 
 Everything the app did before, on the merged code:
 
-* All 50 test files: 2 534 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
+* All 50 test files: 2 538 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
 * **Commands, menus, shortcuts:** an inventory of the merged window against the window of 5.56.0 — no entry of the File, View, Tools or Help menu is missing (30 / 45 / 27 / 9 entries), none of the 33 keyboard shortcuts, and no command of the command search except the five that were buttons of the old Start here page and have a renamed equivalent.
 * **The app's own update check** (`self_update.check`, merged against 5.56.0): the same Origin commands for 10 of 10 example files; no program file of 5.56.0 is missing.
 
@@ -234,6 +234,13 @@ Tested in `tests/test_workbook_editing.py` (76 checks), `tests/test_workspace_ac
 3. Send to PowerPoint / Word through Windows automation into the open presentation or document, with the file route as fall-back. **Not run against PowerPoint or Word** - there is neither here; the calls are checked against stand-ins that record them.
 4. Each graph of a multi-graph figure for itself: Select range, the calculation on a selection, Reset axes. Zoom and Pan already acted on the graph under the mouse; graphs that share an x axis by design (stacked panels) still move together in x.
 5. Analysis: Delete on the file list; Remove carries through the app.
+
+### Labels in the zoomed part, 5.59.5
+
+Tested in `tests/test_peak_labels.py` (50 checks, 4 new) and `tests/test_learning_core.py` (181; one check made deterministic).
+
+1. `paper_figures._zoom_labels(ins, book, lspec, st, fig, caption, tag)`: the panel's label rows inside the zoom range, at the 'Peak top' column, a size smaller, clear of the curves, of each other and of the caption (headroom above the highest point of the zoom; the curves are lowered until no label is within a small gap of the caption). Only where the panel draws labels (`lspec`); `zoom_labels: false` in a recipe turns it off.
+2. Checked with the owner's workbook (not in the repository): 5 zoom labels in the two-panel fit figure, 17 in the labelled six-panel version, none touching a caption or leaving its zoom; the unlabelled figure has none.
 
 ### Freeze on adding a workbook; labelled second version with its key, 5.59.4
 
