@@ -781,7 +781,7 @@ class Ribbon(QWidget):
         if on:
             self._za_cids = [c.mpl_connect("button_press_event", self._za_press), c.mpl_connect("motion_notify_event", self._za_move),
                              c.mpl_connect("button_release_event", self._za_release)]
-            self._say("Zoom area: drag across a graph over the part you want shaded and zoomed, or drag the grey band to move it. "
+            self._say("Zoom area: drag across a graph over the part you want shaded and zoomed; drag inside the grey band to move it, or one of its edges to make it wider or shorter. "
                       "A figure of a workbook: the panel you drag in (with 'All panels' in the Panel row: every panel).")
 
     def _za_where(self, e):
@@ -821,21 +821,46 @@ class Ribbon(QWidget):
         if w_ is None:
             return None
         zr = self._za_current(w_); x = w_[2]
-        move = bool(zr) and min(zr) <= x <= max(zr)
-        self._za = {"where": w_, "x0": x, "x1": x, "move": move, "zr": sorted(float(v) for v in zr) if zr else None}
+        how = self._za_how(w_, zr)
+        self._za = {"where": w_, "x0": x, "x1": x, "move": how == "move", "how": how, "zr": sorted(float(v) for v in zr) if zr else None}
         self._za_show()
-        return "move" if move else "new"
+        return how
+
+    def _za_span(self, w_):
+        """The x range of the graph under the mouse (for how near counts as 'on the edge' and for the narrowest band)."""
+        if w_[0] == "composed": return sorted(float(v) for v in w_[4][4])
+        return sorted(float(v) for v in w_[3].get_xlim())
+
+    def _za_how(self, w_, zr):
+        """What a drag starting here does: 'left' / 'right' (an edge of the grey band: make it wider or shorter), 'move'
+        (inside the band: move it), 'new' (elsewhere: a new band)."""
+        if not zr: return "new"
+        a, b = sorted(float(v) for v in zr); x = w_[2]; lo, hi = self._za_span(w_)
+        tol = max(0.012 * (hi - lo), 0.06 * (b - a) if b - a < 0.2 * (hi - lo) else 0.012 * (hi - lo))      # about a few pixels; a little more on a narrow band
+        tol = min(tol, 0.3 * (b - a))
+        if abs(x - a) <= tol: return "left"
+        if abs(x - b) <= tol: return "right"
+        return "move" if a < x < b else "new"
 
     def _za_range(self, z=None):
         z = z if z is not None else self._za
         if z is None: return None
-        if z["move"]:
+        how = z.get("how") or ("move" if z["move"] else "new")
+        if how == "move":
             d = z["x1"] - z["x0"]; return [z["zr"][0] + d, z["zr"][1] + d]
+        if how == "left": return sorted([z["x1"], z["zr"][1]])                 # the left edge dragged: wider or shorter on that side
+        if how == "right": return sorted([z["zr"][0], z["x1"]])
         return sorted([z["x0"], z["x1"]])
 
     def _za_move(self, e):
         z = getattr(self, "_za", None)
-        if not z or e.xdata is None or e.inaxes is not z["where"][3]:
+        if not z:                                                     # not dragging: the pointer shows what a drag would do here
+            w_ = self._za_where(e) if getattr(e, "inaxes", None) is not None and e.xdata is not None else None
+            how = self._za_how(w_, self._za_current(w_)) if w_ is not None else None
+            try: self.w.canvas.setCursor({"left": Qt.SizeHorCursor, "right": Qt.SizeHorCursor, "move": Qt.OpenHandCursor, "new": Qt.CrossCursor}.get(how, Qt.ArrowCursor))
+            except Exception: pass
+            return how
+        if e.xdata is None or e.inaxes is not z["where"][3]:
             return None
         w_ = z["where"]
         if w_[0] == "composed":
@@ -871,19 +896,23 @@ class Ribbon(QWidget):
         if not z:
             return None
         rng = self._za_range(z); self._za_clear(); w_ = z["where"]
-        if not rng or (not z["move"] and abs(rng[1] - rng[0]) < 1e-9) or (z["move"] and abs(z["x1"] - z["x0"]) < 1e-9):
+        how = z.get("how") or ("move" if z["move"] else "new")
+        if not rng or abs(z["x1"] - z["x0"]) < 1e-9 or (how in ("new", "move") and abs(rng[1] - rng[0]) < 1e-9):
             self.w.canvas.draw_idle(); return None                    # a plain click: nothing changes
+        lo_, hi_ = self._za_span(w_)
+        if how in ("left", "right") and rng[1] - rng[0] < 0.02 * (hi_ - lo_):      # an edge pulled over the other one: the band stays a little wide
+            rng = [rng[0], rng[0] + 0.02 * (hi_ - lo_)] if how == "right" else [rng[1] - 0.02 * (hi_ - lo_), rng[1]]
         if w_[0] == "composed":
             xl = sorted(w_[4][4]); width = rng[1] - rng[0]
-            if not z["move"] and width < 0.02 * (xl[1] - xl[0]):
+            if how == "new" and width < 0.02 * (xl[1] - xl[0]):
                 self.w.canvas.draw_idle(); return self._say("That part is too narrow to zoom into: drag across a wider part.")
-            if z["move"]:                                             # moved: it stays inside the graph
+            if how == "move":                                         # moved: it stays inside the graph
                 if rng[0] < xl[0]: rng = [xl[0], xl[0] + width]
                 if rng[1] > xl[1]: rng = [xl[1] - width, xl[1]]
             rng = [round(float(max(xl[0], rng[0])), 2), round(float(min(xl[1], rng[1])), 2)]
             key = ALL_PANELS if self.w.panel_combo.isVisible() and self.panel_key() == ALL_PANELS else w_[1]
             r = self.set_panel_zoom(True, key, rng=rng)
-            self._say(f"Zoomed part {rng[0]:g}-{rng[1]:g}" + (" in every panel" if key == ALL_PANELS else f" in panel {w_[1]}") + ". Undo: Ctrl+Z.")
+            self._say(f"Zoomed part {rng[0]:g}-{rng[1]:g}" + (" in every panel" if key == ALL_PANELS else f" in panel {w_[1]}") + {"move": " (moved)", "left": " (left edge changed)", "right": " (right edge changed)"}.get(how, "") + ". Undo: Ctrl+Z.")
             return r
         r = self.set_zoom(1, f"{min(rng):.4g}-{max(rng):.4g}")
         self.xrd_bar()

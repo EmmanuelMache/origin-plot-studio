@@ -2,6 +2,10 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.13
+
+* **Zoom area: make the shaded band wider or shorter.** Drag one of its **edges**: the band grows or shrinks on that side and the zoomed part follows (an edge pulled onto the other leaves a narrow band, never none). Inside the band you still move it, elsewhere you draw a new one. The pointer shows what a drag will do: a double arrow on an edge, a hand inside, a cross elsewhere.
+
 ## 5.59.12
 
 * **New: choose the shaded zoomed part with the mouse - "Zoom area"** (a fourth button beside Zoom / Pan / Select range, key **A**, also in the right-click menu and the ribbon). With it on:

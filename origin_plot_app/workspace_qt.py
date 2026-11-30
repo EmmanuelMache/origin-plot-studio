@@ -1202,7 +1202,7 @@ class Workspace(QMainWindow):
         for i, label in enumerate(("Zoom", "Pan", "Select range", "Zoom area")):
             b = QPushButton(label)
             b.setCheckable(True)
-            if i == 3: b.setToolTip("Choose the shaded zoomed part yourself: drag across a graph over the part to zoom, or drag the grey band sideways to move it (A).\n"
+            if i == 3: b.setToolTip("Choose the shaded zoomed part yourself: drag across a graph over the part to zoom; drag inside the grey band to move it, or one of its edges to make it wider or shorter (A).\n"
                                     "A figure of a workbook: the panel you drag in - or every panel, with 'All panels' chosen in the Panel row.")
             b.clicked.connect(lambda on, i=i: self.set_mode(i, on))
             self.modes.addButton(b, i)

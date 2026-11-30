@@ -208,6 +208,21 @@ check("drag across panel (a) from 20 to 24: that panel gets a zoomed part of 20-
       and sp.composed_zoomable(cit, "(a)") == ("addable", True) and insets(cit)[0] == [1, 0, 0], fmt(cit))
 _za_events([22.0, 25.0, 28.0], "(a)")
 check("drag inside the grey band (at 22 to 28): the band moves by 6 and keeps its width (26-30)", (fmt(cit).get("panels") or {}).get("(a)", {}).get("zoom_xlim") == [26.0, 30.0], fmt(cit))
+_za_events([30.0, 32.0, 34.0], "(a)")
+check("drag the RIGHT edge of the band (30 to 34): it gets wider on that side (26-34)", (fmt(cit).get("panels") or {}).get("(a)", {}).get("zoom_xlim") == [26.0, 34.0], fmt(cit))
+_za_events([26.0, 28.0, 29.0], "(a)")
+check("drag the LEFT edge inwards (26 to 29): it gets shorter (29-34)", (fmt(cit).get("panels") or {}).get("(a)", {}).get("zoom_xlim") == [29.0, 34.0], fmt(cit))
+_za_events([34.0, 31.0, 29.0], "(a)")
+check("... an edge pulled onto the other one leaves a narrow band, never none (29-29.6)", (fmt(cit).get("panels") or {}).get("(a)", {}).get("zoom_xlim") == [29.0, 29.6], fmt(cit))
+_za_events([29.6, 31.0, 34.0], "(a)")
+def _one(xv, key):
+    ax_ = w.fig.axes[0]; g = next(g_ for g_ in ax_._composed_geom if g_[0] == key); x0, y0, x1, y1, xl = g[1:]; H_, W_ = ax_._img_shape[:2]
+    fx = x0 + (xv - xl[0]) / (xl[1] - xl[0]) * (x1 - x0); fy = y1 - 0.2 * (y1 - y0); px, py = ax_.transData.transform((fx * W_ - 0.5, (1 - fy) * H_ - 0.5))
+    return _ME("motion_notify_event", w.canvas, px, py)
+check("the pointer shows what a drag does: on an edge (resize), inside (move), elsewhere (a new band)",
+      [rb._za_move(_one(29.0, "(a)")), rb._za_move(_one(34.0, "(a)")), rb._za_move(_one(31.5, "(a)")), rb._za_move(_one(50.0, "(a)"))] == ["left", "right", "move", "new"],
+      [rb._za_move(_one(v_, "(a)")) for v_ in (29.0, 34.0, 31.5, 50.0)])
+_za_events([29.0, 27.0, 26.0], "(a)"); _za_events([34.0, 32.0, 30.0], "(a)")
 n_und = len(rb.undo_st.get(id(cit), [])); _za_events([33.0, 33.0], "(b)")
 check("a plain click changes nothing", len(rb.undo_st.get(id(cit), [])) == n_und and not (fmt(cit).get("panels") or {}).get("(b)"))
 w.panel_combo.setCurrentText("All panels"); app.processEvents(); _za_events([30.0, 32.0, 34.0], "(b)")
