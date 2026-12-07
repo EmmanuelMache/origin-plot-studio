@@ -162,7 +162,7 @@ Checked on the merged code. "Test" names the automated check; where there is non
 
 Everything the app did before, on the merged code:
 
-* All 51 test files: 2 630 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
+* All 52 test files: 2 650 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
 * **Commands, menus, shortcuts:** an inventory of the merged window against the window of 5.56.0 — no entry of the File, View, Tools or Help menu is missing (30 / 45 / 27 / 9 entries), none of the 33 keyboard shortcuts, and no command of the command search except the five that were buttons of the old Start here page and have a renamed equivalent.
 * **The app's own update check** (`self_update.check`, merged against 5.56.0): the same Origin commands for 10 of 10 example files; no program file of 5.56.0 is missing.
 
@@ -234,6 +234,19 @@ Tested in `tests/test_workbook_editing.py` (76 checks), `tests/test_workspace_ac
 3. Send to PowerPoint / Word through Windows automation into the open presentation or document, with the file route as fall-back. **Not run against PowerPoint or Word** - there is neither here; the calls are checked against stand-ins that record them.
 4. Each graph of a multi-graph figure for itself: Select range, the calculation on a selection, Reset axes. Zoom and Pan already acted on the graph under the mouse; graphs that share an x axis by design (stacked panels) still move together in x.
 5. Analysis: Delete on the file list; Remove carries through the app.
+
+### Origin stays open after drawing, 5.59.15
+
+Tested in `tests/test_origin_lifetime.py` (17 checks, new; stand-ins for Origin and pywin32 - **not run against Origin**).
+
+1. `origin_plot_app.keep_origin(org)`: the COM reference is marshalled (`CoMarshalInterThreadInterfaceInStream`) to a daemon thread that holds it and reads `Visible` every 5 s; it lets go only when Origin has gone (`origin_gone`: RPC server unavailable / object disconnected), never on a busy Origin. Called from `Driver.save` when Keep Origin open is on. Probable cause of the report (not seen here): an Origin started by automation ends when its last reference is released, which happened when the drawing thread ended.
+2. `Driver.ex / soft / run`: a 'gone' COM error sets `Driver.gone`, logs one message with the last command, and nothing more is sent (`ask`, `count_plots` return None); `save` does not try to save; `run_items` adds 'ORIGIN CLOSED during the drawing' to the result. The command log is written line by line during the drawing (`Driver.live`).
+
+### Two-axis figures on Origin's page, 5.59.15
+
+Tested in `tests/test_twin_axes.py` (51 checks, 3 new: page width, frame / text sizes, curve width).
+
+1. The sizes were measured on the reference picture the workbook was made for (drawn in Origin): curves 2.8 pt, frame about 2.4 pt, ticks 1.5 pt and 6 pt long, tick numbers 12.5 pt, axis titles 17 pt, panel titles 19.5 pt, texts 12.5 pt (bold 14 pt) on a page 254 mm wide. `auto_recipe.fig_twin` now gives that page and layout; `paper_figures._panel_twin` takes the tick, dashed-line and arrow sizes from the style. Line widths in points only look as in Origin on a page of the same size; the Curve / Axis weights of Graph settings still apply on top.
 
 ### Figures with two y axes from a settings sheet, 5.59.14
 

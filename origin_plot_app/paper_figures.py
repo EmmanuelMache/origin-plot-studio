@@ -435,7 +435,8 @@ def _panel_twin(fig, ax, book, p, recipe, st, drawn):
         for s in a.spines.values(): s.set_linewidth(st["axis_lw"])
         a.grid(False)
     ax.set_facecolor("white")
-    ax.tick_params(direction="out", top=False, right=False, width=st["axis_lw"], length=4, labelsize=fs_t)
+    tw, tl = st.get("tick_w", st["axis_lw"]), st.get("tick_len", 4)
+    ax.tick_params(direction="out", top=False, right=False, width=tw, length=tl, labelsize=fs_t)
     curves = {}; handles = []
     for side, s, a in (("left", L, ax), ("right", R, ax2)):
         if not s or a is None: continue
@@ -463,7 +464,7 @@ def _panel_twin(fig, ax, book, p, recipe, st, drawn):
             if tk: a.yaxis.set_major_locator(FixedLocator(tk)); a.yaxis.set_major_formatter(_step_format(stp))
     rc = colour(R.get("color"), "#CC0000") if R else None
     if ax2 is not None:
-        ax2.tick_params(direction="out", left=False, right=True, top=False, width=st["axis_lw"], length=4, labelsize=fs_t, colors=rc)
+        ax2.tick_params(direction="out", left=False, right=True, top=False, width=tw, length=tl, labelsize=fs_t, colors=rc)
         ax2.spines["right"].set_color(rc); ax.spines["right"].set_visible(False)
         for sp_ in ("left", "top", "bottom"): ax2.spines[sp_].set_visible(False)
         if p.get("y2title"): ax2.set_ylabel(p["y2title"], fontsize=st["axis_title"], color=rc, fontweight=bold)
@@ -472,7 +473,7 @@ def _panel_twin(fig, ax, book, p, recipe, st, drawn):
     for a in [ax] + ([ax2] if ax2 is not None else []):
         for t in a.get_xticklabels() + a.get_yticklabels(): t.set_fontweight(bold)
     for v in p.get("vlines") or []:
-        try: ax.axvline(float(v["x"]), color=colour(v.get("color"), "#808080"), ls=v.get("ls", "--"), lw=float(v.get("lw", 1.2)), zorder=1)
+        try: ax.axvline(float(v["x"]), color=colour(v.get("color"), "#808080"), ls=v.get("ls", "--"), lw=float(v.get("lw", st.get("vline_lw", 1.2))), zorder=1)
         except Exception: pass
     top_ax = ax2 if ax2 is not None else ax
     if handles:
@@ -486,12 +487,12 @@ def _panel_twin(fig, ax, book, p, recipe, st, drawn):
             return r0 + (y - l0) / (l1 - l0) * (r1 - r0)
         for t in lab.get("texts") or []:
             try:
-                kw = dict(fontsize=t.get("size", st["label_size"]), color=colour(t.get("color"), "#000000"), ha=t.get("ha", "left"), va="center",
+                kw = dict(fontsize=t.get("size", st.get("bold_label", st["label_size"]) if t.get("bold") else st["label_size"]), color=colour(t.get("color"), "#000000"), ha=t.get("ha", "left"), va="center",
                           fontweight="bold" if t.get("bold") else "normal", linespacing=1.15, zorder=12, annotation_clip=False)
                 xy_t = (float(t["x"]), on_top(t.get("axis", "left"), t["y"]))
                 if t.get("tip") is not None:
                     tip = (float(t["tip"][0]), on_top(t.get("tip_axis", "left"), t["tip"][1]))
-                    top_ax.annotate(t["text"], xy=tip, xytext=xy_t, arrowprops=dict(arrowstyle="->", color=kw["color"], lw=1.1, shrinkA=3, shrinkB=0), **kw)
+                    top_ax.annotate(t["text"], xy=tip, xytext=xy_t, arrowprops=dict(arrowstyle="->", color=kw["color"], lw=st.get("arrow_lw", 1.1), shrinkA=3, shrinkB=0, mutation_scale=st.get("arrow_head", 10)), **kw)
                 else:
                     top_ax.annotate(t["text"], xy=xy_t, **kw)
             except Exception as e: book.note(f"{p.get('_fig', '')} {p.get('letter', '')}: a text was not drawn ({str(e)[:60]})")

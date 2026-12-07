@@ -67,6 +67,43 @@ class MockOrigin:
     def Save(self, p): self.cmds.append("SAVE " + p); return True
     def Exit(self): pass
 
+GONE_CODES = (-2147023174, -2147417848, -2147023170, -2147220995)     # RPC server unavailable, object disconnected, remote call failed, object not connected: Origin is no longer there
+
+
+def origin_gone(e):
+    """True when a COM error says Origin itself has gone (closed or crashed), not that it refused one command."""
+    t = str(e); args = getattr(e, "args", ()) or ()
+    return any(c in args or str(c) in t for c in GONE_CODES) or "RPC server is unavailable" in t or "disconnected from its clients" in t
+
+
+_KEEPER = {"thread": None}
+
+
+def keep_origin(org):
+    """Hold Origin for as long as the app runs. Origin that the app started (it was not open yet) belongs to the drawing,
+    and closes as soon as nobody holds it - which is when the drawing has finished and its thread ends. A thread of its
+    own keeps one reference (handed over through COM's marshalling, the safe way between threads) until you close Origin
+    or the app. Returns True when Origin is held."""
+    t = _KEEPER.get("thread")
+    if t is not None and t.is_alive(): return True                     # already held (the app draws into one Origin)
+    try:
+        import pythoncom, threading, time, win32com.client
+        stream = pythoncom.CoMarshalInterThreadInterfaceInStream(pythoncom.IID_IDispatch, org._oleobj_)
+    except Exception: return False
+    def hold():
+        pythoncom.CoInitialize()
+        try: o = win32com.client.Dispatch(pythoncom.CoGetInterfaceAndReleaseStream(stream, pythoncom.IID_IDispatch))
+        except Exception: return
+        while True:
+            time.sleep(5)
+            try: pythoncom.PumpWaitingMessages(); o.Visible
+            except Exception as e:
+                if origin_gone(e): break                                   # you closed Origin: let it go; a busy Origin only waits
+        o = None
+    th = threading.Thread(target=hold, daemon=True, name="keep-origin"); th.start(); _KEEPER["thread"] = th
+    return True
+
+
 class Busy(Exception):
     """Another drawing is still running in Origin."""
 
@@ -103,21 +140,41 @@ class Driver:
             if new_project:
                 try: self.org.NewProject()
                 except Exception: pass
+        self.gone = None                                         # the command after which Origin was no longer there (closed or crashed)
+        try: self.live = open(os.path.join(self.tmp, "origin_commands_log.txt"), "w", encoding="utf-8", buffering=1)      # written as the commands go out: if Origin closes, the last line shows where
+        except Exception: self.live = None
         self.rec = None; self.bucket = "rest"; self.plan = {}; self.axplan = {}; self.repaired = 0; self.checks = []; self.dry = dry; self.fs = 1.0; self.jk = 1.0; self.final = None; self.nlabel = 0; self.failed = 0; self.used_names = set(); self.graphs = {}; self.trace = []; self.count = 0; self.verify = not dry; self.missing = 0; self.checked = False
 
     def count_plots(self, g, idx):
         """Number of curves in one layer of a finished graph, asked from Origin. None when Origin cannot be asked."""
-        if self.dry: return None
+        if self.dry or self.gone is not None: return None
         try:
             self.org.Execute(f"win -a {g};"); self.org.Execute(f"page.active={idx};"); self.org.Execute("count=-1;"); self.org.Execute("layer -c;")
             n = int(round(float(self.org.LTVar("count")))); return n if n >= 0 else None
         except Exception: return None
 
+    def _note(self, line):
+        self.trace.append(line)
+        try:
+            if self.live is not None: self.live.write(line + "\n")
+        except Exception: pass
+
+    def _lost(self, cmd, e):
+        """Origin is no longer there: said once, plainly, with the last command; nothing more is sent (each call would wait)."""
+        if self.gone is None:
+            self.gone = cmd[:160]
+            self.log("!! Origin closed while the app was drawing (it was closed, or it stopped working). Last command sent: " + cmd[:110]
+                     + f". Every command sent is in {os.path.join(self.tmp, 'origin_commands_log.txt')}. Open Origin yourself and draw again: the app then draws into that Origin.")
+
     def ex(self, cmd):
         if self.rec is not None: self.rec[self.bucket].append((cmd, False)); return True      # a figure is first written down, then sent in the proven order
+        if self.gone is not None: return False
         try: ok = self.org.Execute(cmd)
-        except Exception as e: ok = False; cmd = f"{cmd}  [{e}]"
-        self.trace.append(("FAILED  " if ok is False else "ok      ") + cmd)
+        except Exception as e:
+            ok = False
+            if origin_gone(e): self._note("GONE    " + cmd); self._lost(cmd, e); return False
+            cmd = f"{cmd}  [{e}]"
+        self._note(("FAILED  " if ok is False else "ok      ") + cmd)
         if ok is False:
             self.failed += 1; self.log("   (Origin refused: " + cmd[:110] + ")")
         return ok
@@ -125,9 +182,13 @@ class Driver:
     def soft(self, cmd):
         """A command that only improves the look: a refusal is written to the command log but not counted as a failure."""
         if self.rec is not None: self.rec[self.bucket].append((cmd, True)); return
+        if self.gone is not None: return
         try: ok = self.org.Execute(cmd)
-        except Exception as e: ok = False; cmd = f"{cmd}  [{e}]"
-        self.trace.append(("refused " if ok is False else "ok      ") + cmd + "   (optional)")
+        except Exception as e:
+            ok = False
+            if origin_gone(e): self._note("GONE    " + cmd); self._lost(cmd, e); return
+            cmd = f"{cmd}  [{e}]"
+        self._note(("refused " if ok is False else "ok      ") + cmd + "   (optional)")
 
     def unique(self, name):
         """A short window name that is new in this run: a letter for what it is (G graph, D data, L leader lines, B band,
@@ -149,7 +210,7 @@ class Driver:
 
     def ask(self, script):
         """Run a LabTalk line that puts a number into 'count' and read it back. None when Origin cannot be asked."""
-        if self.dry: return None
+        if self.dry or self.gone is not None: return None
         try: self.org.Execute("count=-9;"); self.org.Execute(script); v = float(self.org.LTVar("count")); return None if v == -9 else v
         except Exception: return None
 
@@ -166,9 +227,13 @@ class Driver:
                ' options.Names.AutoNames:=0 options.Names.FNameToBk:=0 options.Names.FNameToSht:=0 orng:=[{n}]1!', '']
 
     def run(self, cmd, note=""):
+        if self.gone is not None: return False
         try: ok = self.org.Execute(cmd)
-        except Exception as e: ok = False; cmd = f"{cmd}  [{e}]"
-        self.trace.append(("refused " if ok is False else "ok      ") + cmd + note); return ok
+        except Exception as e:
+            ok = False
+            if origin_gone(e): self._note("GONE    " + cmd); self._lost(cmd, e); return False
+            cmd = f"{cmd}  [{e}]"
+        self._note(("refused " if ok is False else "ok      ") + cmd + note); return ok
 
     def make_book(self, name, again=False):
         """One workbook of this figure from its CSV file. What went wrong before (Origin 2018): the import of one file landed in
@@ -498,6 +563,10 @@ class Driver:
 
     def save(self, keep_open, name="Origin_figures.opj"):
         path = os.path.join(self.out, name)
+        try:
+            if self.live is not None: self.live.close()
+        except Exception: pass
+        self.live = None
         try: open(os.path.join(self.tmp, "origin_commands_log.txt"), "w", encoding="utf-8").write("\n".join(self.trace))      # every command sent to Origin and whether it was accepted
         except Exception: pass
         try:
@@ -509,11 +578,16 @@ class Driver:
             open(os.path.join(self.out, "origin_check.txt"), "w", encoding="utf-8").write("\n".join(L))
             self.check_text = ("" if self.dry else f"Origin check: curves are missing in {len(bad)} layer(s), see origin_check.txt" if bad else "Origin check: Origin could not be asked how many curves it drew" if unk and len(unk) == len(self.checks) else "Origin check: every layer holds its curves" + (f" ({self.repaired} layer(s) had to be filled a second way)" if self.repaired else ""))
         except Exception: self.check_text = ""
+        if self.gone is not None:
+            self.log("The Origin project could not be saved: Origin had closed. The app's own files (PNG, PDF) of the graphs are in " + self.out)
+            self.unlock(); return
         try: self.org.Save(path); self.log("Origin project saved: " + path)
         except Exception as e: self.log(f"Project not saved automatically ({e}). Use File > Save Project As in Origin.")
         if not keep_open:
             try: self.org.Exit()
             except Exception: pass
+        elif not self.dry and keep_origin(self.org):           # 'Keep Origin open afterwards': Origin no longer closes when the drawing ends
+            self.log("Origin stays open while Origin Plot Studio is open. To keep it open after you close the app, save your work in Origin - or open Origin yourself before drawing: the app then draws into your Origin, and it stays.")
         self.unlock()
 
     def __del__(self): self.unlock()
@@ -722,6 +796,7 @@ def run_items(items, outdir, log, style=None, dry=False, png=True, pdf=True, kee
     if drv.missing: msg += f" · {drv.missing} CURVES WERE NOT DRAWN by Origin (lines starting with !!)"
     if getattr(drv, "check_text", ""): msg += " · " + drv.check_text
     if drv.failed: msg += f" · {drv.failed} Origin commands were not accepted (lines in brackets above): look at those graphs in Origin"
+    if getattr(drv, "gone", None): msg += " · ORIGIN CLOSED during the drawing: the graphs after that point are not in Origin (the app's own PNG / PDF files are made all the same). Open Origin yourself and draw again"
     drv.result["text"] = msg; log("Result: " + msg + f"\nFiles are in: {drv.out}"); return drv
 
 def import_origin_project(path, outdir, log):

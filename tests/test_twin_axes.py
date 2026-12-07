@@ -122,6 +122,11 @@ y_left = 104.0; y_on_right = -0.42 + (y_left - 60.0) / (108.0 - 60.0) * 0.48
 check("a text given in left-axis units stands at that height", abs(hd.get_position()[1] - y_on_right) < 1e-9 and hd.get_ha() == "center", hd.get_position())
 check("the title of the panel is its letter and name", ax0.get_title() == "(a) generated one", ax0.get_title())
 check("the x title under the last panel only", ax0.get_xlabel() == "" and b1.get_xlabel() == "Temperature (°C)")
+check("the page as Origin draws such a figure: 254 mm wide, so 2 pt curves are no heavier than in Origin", abs(fig.get_size_inches()[0] - 10.0) < 0.01 and abs(f.get("width_mm", 0) - 254) < 0.1, list(fig.get_size_inches()))
+check("frame, tick numbers and titles at Origin's sizes (2.4 pt frame, 12.5 pt numbers, 17 pt axis titles, 19.5 pt panel titles)",
+      abs(ax0.spines["left"].get_linewidth() - 2.4) < 1e-6 and abs(ax0.yaxis.label.get_fontsize() - 17.0) < 1e-6 and abs(ax0.title.get_fontsize() - 19.5) < 1e-6
+      and abs(ax0.get_yticklabels()[0].get_fontsize() - 12.5) < 1e-6, (ax0.spines["left"].get_linewidth(), ax0.yaxis.label.get_fontsize(), ax0.title.get_fontsize()))
+check("curves as wide as the settings say (2 pt)", abs(ax0.get_lines()[0].get_linewidth() - 2.0) < 1e-6, ax0.get_lines()[0].get_linewidth())
 check("no notes: everything the settings ask for was found", not getattr(fig, "_pf_notes", []), getattr(fig, "_pf_notes", None))
 
 # ------------------------------------------------------------------ texts on / off (like peak labels)

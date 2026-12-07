@@ -2,6 +2,12 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.15
+
+* **Fixed: Origin closed by itself after the app had drawn in it.** When Origin was not open yet, the app started it - and that Origin closed as soon as the drawing had finished, because nothing held it any more. With **Keep Origin open afterwards** (Settings ▸ Files) the app now holds Origin until you close Origin or the app. To keep Origin open even after closing the app, open Origin yourself before drawing: the app then draws into your Origin.
+* If Origin closes **during** a drawing (closed, or it stopped working), the app now says so once, plainly, with the last command it sent, stops waiting on it, and still makes its own PNG / PDF files. The list of every command sent (`data_for_origin/origin_commands_log.txt`) is now written while the drawing runs, so it shows where Origin stopped.
+* **TG–DTG figures from a settings sheet: lines no longer too thick - the figure now has the proportions of Origin's page.** The line width the workbook gives (e.g. 2.8 pt) was drawn on a page 165 mm wide, so the curves looked much heavier than in Origin. The figure is now drawn on a page the size Origin uses for it (254 mm wide, panels 84 mm high) with Origin's text sizes (tick numbers 12.5 pt, axis titles 17 pt, panel titles 19.5 pt) and frame (2.4 pt), so curves, frame, texts and arrows have the same weight relative to each other as in Origin. The dashed line and the arrows are a little heavier, as in Origin.
+
 ## 5.59.14
 
 * **New: TG–DTG figures (two y axes per panel) drawn from a workbook that describes them.** A workbook with a **plot settings** sheet (one column per panel: data sheet, X column, left and right Y column, axis titles, ranges, tick steps, a dashed line at an x, line width) and a **labels** sheet (panel, text, where it stands, where its arrow points, in the units of the axis it names, colour, bold) now gives one stacked figure, listed first in Workspace, followed by the graph of each data sheet:

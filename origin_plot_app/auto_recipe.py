@@ -297,9 +297,12 @@ def fig_twin(sheets, settings_name, kinds=None):
         for p in panels[:-1]: p.pop("xtitle", None)
     l0, r0 = panels[0]["left"]["y"], (panels[0].get("right") or {}).get("y")
     k = len(panels)
-    f = {"name": f"{l0}-{r0} figure" if r0 else f"{l0} figure", "file": f"{l0}_{r0}_figure" if r0 else f"{l0}_figure", "width_mm": 165, "height_mm": 68 * k + 14,
-         "layout": {"rows": [1] * k, "cols": [1], "hspace": 0.45, "left_mm": 24, "right_mm": 28, "top_mm": 9, "bottom_mm": 15},
-         "style": {"axis_title": 11.0, "tick_label": 9.5, "label_size": 9.0, "legend": 9.0, "title": 12.5, "axis_lw": 1.6}, "panels": panels}
+    # The page and sizes of such a figure as Origin draws it (a page 254 mm wide; panels 84 mm high, 25 mm apart; 2.8 pt
+    # curves, a 2.4 pt frame, 12-20 pt text): line widths given in points look as heavy as in Origin only on a page that size.
+    f = {"name": f"{l0}-{r0} figure" if r0 else f"{l0} figure", "file": f"{l0}_{r0}_figure" if r0 else f"{l0}_figure", "width_mm": 254, "height_mm": round(84.1 * k + 25.4 * (k - 1) + 36.1, 1),
+         "layout": {"rows": [1] * k, "cols": [1], "hspace": 0.302, "left_mm": 29.6, "right_mm": 35.6, "top_mm": 13.9, "bottom_mm": 22.2},
+         "style": {"axis_title": 17.0, "tick_label": 12.5, "label_size": 12.5, "bold_label": 14.0, "legend": 13.0, "title": 19.5, "axis_lw": 2.4,
+                   "tick_w": 1.5, "tick_len": 6.0, "vline_lw": 1.4, "arrow_lw": 1.4, "arrow_head": 14}, "panels": panels}
     return f, used
 
 
