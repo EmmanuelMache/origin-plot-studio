@@ -103,5 +103,52 @@ finally:
         else: sys.modules[k] = v
 check("without pywin32 (not Windows) nothing is held and nothing breaks", opa.keep_origin(FakeOrigin()) in (False, True) and True)
 
+# ------------------------------------------------------------------ Origin started as an ordinary program (it stays open by itself)
+check("the program is read from the command Windows keeps for Origin's automation",
+      opa.exe_from_command('"C:\\Program Files\\OriginLab\\Origin2024\\Origin64.exe" /Automation') == "C:\\Program Files\\OriginLab\\Origin2024\\Origin64.exe"
+      and opa.exe_from_command("C:\\OriginLab\\Origin95_64.exe -Embedding") == "C:\\OriginLab\\Origin95_64.exe" and opa.exe_from_command("") is None)
+quiet = '"explorer.exe","100","Console","1","50,000 K"\n"Origin Plot Studio.exe","200","Console","1","90,000 K"\n'
+loading = quiet + '"Origin64.exe","300","Console","1","80,000 K","Running","PC\\user","0:00:01","N/A"\n'
+ready = quiet + '"Origin64.exe","300","Console","1","280,000 K","Running","PC\\user","0:00:09","UNTITLED - OriginPro 2024 (64-bit)"\n'
+check("Origin Plot Studio itself is not taken for Origin", opa.origin_windows(quiet) == (False, []))
+check("Origin is seen while it loads (no window yet) and when its window is there", opa.origin_windows(loading) == (True, []) and opa.origin_windows(ready)[1] == ["UNTITLED - OriginPro 2024 (64-bit)"])
+def start_with(lists, exe="C:\\OriginLab\\Origin64.exe"):
+    seen = list(lists); launched = []; t = [0.0]; said_ = []
+    def tasks(_titles): return seen.pop(0) if len(seen) > 1 else seen[0]
+    def sleep(s): t[0] += s
+    r = opa.start_origin(said_.append, wait=30, tasks=tasks, launch=launched.append, exe=exe, sleep=sleep, clock=lambda: t[0])
+    return r, launched, said_
+r_, l_, s_ = start_with([ready])
+check("Origin already open (yours): nothing is started, the app draws into it", r_ == "open" and l_ == [])
+r_, l_, s_ = start_with([quiet, quiet, loading, loading, ready])
+check("Origin not open: started as a program of its own, and the app waits for its window", r_ == "started" and l_ == ["C:\\OriginLab\\Origin64.exe"] and any("stays open" in m for m in s_), (r_, l_, s_))
+r_, l_, s_ = start_with([quiet], exe="")
+check("Origin's program not known: nothing is started (the automation starts Origin as before)", r_ is None and l_ == [])
+check("no tasklist (not Windows): the automation starts Origin as before", opa.start_origin(tasks=lambda _t: (_ for _ in ()).throw(OSError("no tasklist"))) is None)
+def boom(_e): raise OSError("access denied")
+said2 = []
+check("the program cannot be started: said, and the automation starts Origin as before",
+      opa.start_origin(said2.append, tasks=lambda _t: quiet, launch=boom, exe="C:\\OriginLab\\Origin64.exe") is None and any("could not be started" in m for m in said2))
+
+# ------------------------------------------------------------------ after the drawing the app lets go of an ordinary Origin (so you can close it)
+class Live:
+    def __init__(self): self.saved = False; self.exited = False
+    def Execute(self, c): return True
+    def Save(self, p): self.saved = True; return True
+    def Exit(self): self.exited = True
+held = []
+real_keep = opa.keep_origin; opa.keep_origin = lambda org: held.append(org) or True
+try:
+    for how in ("open", "started", None):
+        said3 = []; d3 = opa.Driver(str(out), said3.append, dry=True); org3 = Live(); d3.org = org3; d3.dry = False; d3.how = how
+        held.clear(); d3.save(True, "p.opj")
+        if how: check(f"Origin {how}: saved, not held, let go of, and said to stay open", org3.saved and not held and d3.org is None and not org3.exited and any("close it yourself" in m for m in said3), said3)
+        else: check("Origin started by its automation: held, so it does not close when the drawing ends", held == [org3] and d3.org is None and any("while Origin Plot Studio is open" in m for m in said3), said3)
+    said4 = []; d4 = opa.Driver(str(out), said4.append, dry=True); org4 = Live(); d4.org = org4; d4.dry = False; d4.how = "started"
+    d4.save(False, "p.opj")
+    check("'Keep Origin open afterwards' unticked: Origin is closed as before", org4.exited and d4.org is None)
+finally:
+    opa.keep_origin = real_keep
+
 print(f"\n{ok} passed, {fail} failed")
 sys.exit(1 if fail else 0)

@@ -162,7 +162,7 @@ Checked on the merged code. "Test" names the automated check; where there is non
 
 Everything the app did before, on the merged code:
 
-* All 52 test files: 2 650 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
+* All 53 test files: 2 679 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
 * **Commands, menus, shortcuts:** an inventory of the merged window against the window of 5.56.0 — no entry of the File, View, Tools or Help menu is missing (30 / 45 / 27 / 9 entries), none of the 33 keyboard shortcuts, and no command of the command search except the five that were buttons of the old Start here page and have a renamed equivalent.
 * **The app's own update check** (`self_update.check`, merged against 5.56.0): the same Origin commands for 10 of 10 example files; no program file of 5.56.0 is missing.
 
@@ -234,6 +234,31 @@ Tested in `tests/test_workbook_editing.py` (76 checks), `tests/test_workspace_ac
 3. Send to PowerPoint / Word through Windows automation into the open presentation or document, with the file route as fall-back. **Not run against PowerPoint or Word** - there is neither here; the calls are checked against stand-ins that record them.
 4. Each graph of a multi-graph figure for itself: Select range, the calculation on a selection, Reset axes. Zoom and Pan already acted on the graph under the mouse; graphs that share an x axis by design (stacked panels) still move together in x.
 5. Analysis: Delete on the file list; Remove carries through the app.
+
+### Origin started as an ordinary program, 5.59.16
+
+Tested in `tests/test_origin_lifetime.py` (29 checks, 12 new; stand-ins for tasklist, the launch and Origin - **not run against Origin**).
+
+1. `origin_plot_app.start_origin(log)`, called by `Driver.__init__` and `import_origin_project` before `Dispatch("Origin.ApplicationSI")`: `tasklist` (no window) says whether an Origin program (`origin\d*(_64)?.exe`, so not Origin Plot Studio) runs; if not, `origin_exe()` reads the program from `HKCR\<Origin.ApplicationSI>\CLSID` → `LocalServer32` (`exe_from_command`), starts it with `Popen` (DETACHED_PROCESS, own process group), and waits (at most 90 s) until `tasklist /V` shows an Origin window title, then 3 s more. `Dispatch` then attaches to that Origin, which was not started by automation and so does not close with its last reference. Returns 'open', 'started' or None (fall back: automation starts Origin; `keep_origin` holds it as in 5.59.15).
+2. `Driver.save`: for 'open' / 'started' Origin is not held; `Driver.release()` drops the reference after saving (also when Origin had gone), so the user can close Origin. Unticked Keep Origin open still calls `Exit`.
+3. Report: 5.59.15 still saw Origin close. Probable cause (not seen here): the holder thread did not keep an automation-started Origin alive; starting Origin as a user program avoids that lifetime rule altogether.
+
+### Two-axis figures in Origin, 5.59.16
+
+Tested in `tests/test_twin_axes.py` (58 checks, 7 new; commands to a stand-in Origin - **not run against Origin**). From a picture of the figure drawn by Origin 5.59.15.
+
+1. `_axis_cmds`, right-axis layer: `layer.x.showAxes=0; layer.x.showLabels=0;` (its x numbers were drawn over the first layer's), `layer.y.showAxes=2; layer.y.ticks=5; layer.y.showLabels=2;` - the commands of the app's ordinary TGA / DTG graphs (`Driver.draw_spec`, y2); the former `layer.y2.showLabels=1` left the numbers on the left. Tick numbers and axis line in the colour of the axis' tick labels (`ytick_color`).
+2. The host layer of a right axis (`has_twin`, set in `_build`): `layer.y.showAxes=1; layer.y2.ticks=0;` (as `draw_spec`).
+3. `read_figure`: `ylabel_pt` (the y title's own size; `label_pt` is the x title's, and a panel without an x title gave a small y title). A text of several lines with `multialignment='left'` and ha center/right is sent from its left edge with ha left.
+4. `paper_figures._panel_twin`: texts with `multialignment='left'` (matplotlib on the user's computer centred the lines of a left-aligned two-line text).
+
+### Errors of the app's error log, 5.59.16
+
+Tested in `tests/test_reported_errors.py` (10 checks, new; each error done again in the offscreen window).
+
+1. `smart_plots.SameGraph` (base of `Item`, `Combined`, `Board`): `__reduce_ex__` writes a pointer to the same open graph (weak registry `_OPEN_GRAPHS`), so Qt can write a list item holding a graph (drag, QVariant) - before, `det['t']` (a lambda) failed and the error surfaced later in matplotlib / Qt calls. `__copy__` / `__deepcopy__` keep real copies.
+2. `TemplatesPage.combine(layout, tiles)`: a bool from `clicked` is not a layout. `workspace_design`: File ▸ Add data files calls `sh.add_files()` without the `checked` argument; `Workbench._install_actions`: `w.add_files` accepts and ignores it.
+3. `Workbench` `add_files` / `load`: a remembered project that no longer exists is not used (`WP.get(slug) or {}`).
 
 ### Origin stays open after drawing, 5.59.15
 

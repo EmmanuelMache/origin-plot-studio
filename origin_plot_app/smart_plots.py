@@ -46,7 +46,7 @@ def apply_style():
                                 "axes.unicode_minus": True, "savefig.facecolor": "white", "figure.facecolor": "white", "lines.solid_capstyle": "round", "lines.solid_joinstyle": "round",
                                 "text.color": "black", "axes.labelcolor": "black", "xtick.color": "black", "ytick.color": "black", "axes.edgecolor": "black"})
 NAVY = (0, 0, 139)
-VERSION = "5.59.15"
+VERSION = "5.59.16"
 PROVENANCE_VERSION = "v5.15.0"          # the version written into the provenance file of every figure
 
 class Cancelled(Exception):
@@ -2625,7 +2625,29 @@ def apply_info(singles, opt=None):
                 try: s.build(opt or {}, s.kind)
                 except Exception: pass
 
-class Item:
+import weakref as _weakref, copy as _copy
+_OPEN_GRAPHS = _weakref.WeakValueDictionary()
+
+
+def _open_graph(key):
+    g = _OPEN_GRAPHS.get(key)
+    if g is None: raise ValueError("this graph is no longer open")
+    return g
+
+
+class SameGraph:
+    """A graph that Qt carries along (dragging it in a list, a QVariant) is written as a pointer to the same open graph,
+    not as its contents: its contents hold functions that cannot be written ('Can't pickle local object ... lambda'),
+    and a copy would not be the graph you dragged. copy.copy / copy.deepcopy still make real copies."""
+    def __reduce_ex__(self, protocol):
+        _OPEN_GRAPHS[id(self)] = self; return (_open_graph, (id(self),))
+    def __copy__(self):
+        c = self.__class__.__new__(self.__class__); c.__dict__.update(self.__dict__); return c
+    def __deepcopy__(self, memo):
+        c = self.__class__.__new__(self.__class__); memo[id(self)] = c; c.__dict__.update(_copy.deepcopy(self.__dict__, memo)); return c
+
+
+class Item(SameGraph):
     """One drawable table of a file."""
     def __init__(self, path, det, given):
         self.path, self.det, self.given = path, det, given; self.kind = det["kind"]; self.name = det["name"]; self.sample = ""; self.record = []; self.suggest = ""; self.auto = det["name"]
@@ -3538,7 +3560,7 @@ def _summarise(ms, names):
             rows.append(row)
     return (pd.DataFrame(rows) if rows else None), skipped
 
-class Combined:
+class Combined(SameGraph):
     """Several sheets/files of the same kind drawn in one figure."""
     path = ""; file = "Combined"
     def __init__(self, members, how, why, part="", cmap=None, opt=None):
@@ -3898,7 +3920,7 @@ def make_groups(singles, mode="Decide for me", opt=None):
     return out, lines
 
 # ============================================================================= panel figures for papers
-class Board:
+class Board(SameGraph):
     """A figure for a paper: one or several graphs side by side as panels (a), (b) ... at an exact width."""
     path = ""; file = "Figure"; kind = "Panel figure"; results = None; summary = None; spec = None
     def __init__(self, keys, cols=0, width_mm=175.0, number=1):

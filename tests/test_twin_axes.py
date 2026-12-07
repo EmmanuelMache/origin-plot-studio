@@ -106,6 +106,9 @@ check("left ticks only up to the curve: the room for the texts above it has no n
 y2 = [round(v, 6) for v in twin.get_yticks() if -0.42 <= v <= 0.06]
 check("right ticks reach 0 over a rate curve just below it", y2[-1] == 0.0 and y2[0] == -0.4, y2)
 fig.canvas.draw()
+two_line = [t for a_ in fig.axes for t in a_.texts if "\n" in t.get_text()]
+check("a text of two lines: its lines start at one edge, at Text X (they were centred line by line on some computers)",
+      two_line and all(getattr(t, "_multialignment", None) == "left" and t.get_ha() == "left" for t in two_line), [(t.get_text()[:12], t.get_ha(), getattr(t, "_multialignment", None)) for t in two_line])
 lab2 = [t.get_text() for t in twin.get_yticklabels() if t.get_text()]
 check("right tick numbers have the decimals of the step and a true minus sign", "0.0" in lab2 and "−0.1" in lab2, lab2)
 b1 = keyed[1]; twin1 = next(x for x in fig.axes if x is not b1 and x.get_position().bounds == b1.get_position().bounds); fig.canvas.draw()
@@ -154,6 +157,27 @@ d = opa.Driver(tempfile.mkdtemp(), lambda m: None, dry=True); g, diff = OG.send(
 cmds = d.org.cmds
 check("Origin: each arrow is drawn as a line with an arrow head", sum(1 for c in cmds if c.startswith("draw -n ops_arrow_")) == 2 and any(c.endswith(".arrowEndShape=1;") for c in cmds))
 check("Origin: the right axis is shown on the linked layers", any("layer.y.showAxes=2;" in c for c in cmds))
+# what Origin was told, layer by layer (the picture from Origin had the right axis numbers on the left, every temperature twice, small y titles)
+per = {}; cur = None
+for c in cmds:
+    if c.startswith("page.active="): cur = int(c.split("=")[1].rstrip(";"))
+    elif cur is not None: per.setdefault(cur, []).append(c)
+twin_l = [i for i, L in enumerate(R["layers"], 1) if L["right_axis"]]; host_l = [L["linked_to"] for L in R["layers"] if L["right_axis"]]
+check("Origin: one right-axis layer per panel, linked to its panel", len(twin_l) == 3 and sorted(host_l) == [1, 2, 3] if len(R["layers"]) == 6 else len(twin_l) == len(host_l) > 0, (twin_l, host_l))
+check("Origin: the numbers of the right axis are on the RIGHT ('showLabels=2', as the app's TGA / DTG graphs), never 'y2.showLabels'",
+      all("layer.y.showLabels=2;" in per[i] for i in twin_l) and not any("y2.showLabels=1" in c for c in cmds), [c for c in per[twin_l[0]] if "showLabels" in c])
+check("Origin: the right-axis layer shows no x numbers of its own (before, every temperature was written twice)", all("layer.x.showLabels=0;" in per[i] and "layer.x.showAxes=0;" in per[i] for i in twin_l))
+check("Origin: the panel itself has no right side of its own (it comes from the right-axis layer, with that axis' ticks)", all("layer.y.showAxes=1;" in per[i] and "layer.y2.ticks=0;" in per[i] for i in set(host_l)))
+check("Origin: the right axis numbers and line in red", all(any(c.startswith("layer.y.label.color=color(204,0,0)") for c in per[i]) for i in twin_l), [c for c in per[twin_l[0]] if "color" in c][:3])
+fs = {}
+for c in cmds:
+    import re as _re
+    m = _re.match(r'(T\d+)\.text\$="(.*)";$', c)
+    if m: fs[m.group(1)] = [m.group(2)]
+    m = _re.match(r"(T\d+)\.fsize=(\d+);$", c)
+    if m and m.group(1) in fs: fs[m.group(1)].append(int(m.group(2)))
+ysz = [v[1] for v in fs.values() if len(v) > 1 and (v[0] == "Mass (%)" or v[0].startswith("DTG (%"))]
+check("Origin: 'Mass (%)' and the right axis title have the same size in every panel (17 pt; before, small where a panel had no x title)", len(ysz) >= 4 and len(set(ysz)) == 1, ysz)
 
 # ------------------------------------------------------------------ a settings sheet whose data sheet is missing
 wb2 = openpyxl.load_workbook(WB); P2 = wb2["Plot settings"]; P2.cell(row=2, column=2).value = "generated_missing"; P2.cell(row=2, column=3).value = "generated_missing_too"; W2 = D / "generated_twin_missing.xlsx"; wb2.save(W2)

@@ -1195,6 +1195,8 @@ class TemplatePage(QWidget):
         self.ws.set_status(f"Workbook written: {path} (one sheet per file, {len(files)} file(s), and the sheet 'Graphs')."); return path
 
     def combine(self, layout=None, tiles=None):
+        if not isinstance(layout, (tuple, list)): layout = None          # the button gives True / False (its 'checked'), not a layout
+        if not isinstance(tiles, (tuple, list)): tiles = None
         tiles = tiles or self.chosen(2)
         if len(tiles) < 2: self._nothing("Combine into one figure", 2); return None
         if layout is None:

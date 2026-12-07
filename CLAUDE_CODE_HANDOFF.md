@@ -4,7 +4,7 @@ Read this file first. It says what exists in the code now, not what is intended.
 
 ## 1. Summary
 
-* App version: **5.59.15** (branch `upgrade-v2`; `main` is the published branch the updater reads).
+* App version: **5.59.16** (branch `upgrade-v2`; `main` is the published branch the updater reads).
 * Built and run on: Linux container, Python 3.12, PySide6 (offscreen), matplotlib, pandas, numpy, scipy, openpyxl.
   **Origin not available. Windows not available.**
 * This round: publishing hygiene (no user data in the repository, private folder, privacy check before every commit);
@@ -69,6 +69,8 @@ A table with a column of words in every row is read by the Workspace loader as a
 `office_export.send_live(kind, files)` (pywin32: `GetActiveObject` / `Dispatch` of `PowerPoint.Application` / `Word.Application`), tried first on Windows by `send_to_office`, file route on any exception; tests replace `office_export._office` with stand-ins and set `w._office_live`.
 Workspace: `main_axes()`, `spans` (one SpanSelector per graph), `on_span(a, b, ax)` sets `sel_panel`, `curves(it)` reads that panel, `reset_axes()` returns 'one' / 'all' using `_home_limits` and `_last_ax` (set by `_note_graph` in `workspace_actions.install`).
 Analysis: `remove_files` uses `Workbench.deselect_inputs`; Delete shortcut on `TemplatePage.files`.
+
+5.59.16: Origin not open yet is started as an ordinary program (`start_origin`: tasklist, Origin's program from the registry key of its automation, `Popen` detached, waits for its window) before `Dispatch('Origin.ApplicationSI')`, so it is not an automation-started Origin that closes with its last reference; `Driver.how` ('open' / 'started' / None), `Driver.release()` lets go of Origin after `save` (a held Origin cannot be closed by the user); `keep_origin` only for an automation-started Origin. Two-axis figures in Origin: right-axis layer `layer.y.showLabels=2` and no x numbers, host `layer.y.showAxes=1; layer.y2.ticks=0` (`has_twin`), `ylabel_pt`, two-line texts left-aligned (`multialignment`). `SameGraph` (smart_plots) makes graphs picklable as pointers (Qt drags).
 
 5.59.15: Origin held after drawing (`keep_origin`, marshalled reference in a daemon thread), `origin_gone` / `Driver.gone` / live command log; the two-axis figure of a settings sheet on Origin's page (254 mm wide, panels 84 mm, 12.5-19.5 pt text, 2.4 pt frame; style keys tick_w, tick_len, vline_lw, arrow_lw, arrow_head, bold_label in `_panel_twin`).
 

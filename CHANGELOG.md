@@ -2,6 +2,24 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.16
+
+* **Fixed: Origin still closed by itself after drawing.** An Origin started through Windows automation is Origin under remote control: it closes when the program that started it lets go, and holding it (5.59.15) did not keep it open. Now, when Origin is not open yet, the app **starts Origin as an ordinary program** - as if you had double-clicked it - waits until its window is there, and then draws into it. That Origin stays open when the drawing ends and when you close the app.
+* After the drawing the app lets go of Origin, so you can close Origin yourself at any time (before, Origin could say it was being controlled by another application).
+* Origin that you opened yourself is used as before; nothing new is started. **Keep Origin open afterwards** unticked still closes Origin at the end.
+* If Origin's program cannot be found or started, the app falls back to the old way and says so in the log.
+* **TG–DTG figures in Origin:**
+  * the numbers of the red DTG axis now stand on the **right**, in red (they stood on the left, over the Mass numbers);
+  * every temperature is written once (the second layer wrote all of them a second time, slightly shifted);
+  * the right side of the frame and its ticks come from the DTG axis only (no second row of ticks from the Mass scale);
+  * "Mass (%)" and "DTG (%/°C)" have their own size in every panel (they were small in the panels without a temperature title).
+* **TG–DTG figures in the app and in Origin: a label of two lines** ("Dehydroxylation of muscovite / (400–650 °C)") starts both lines at its Text X, as in the reference figure; on some computers each line was centred on its own.
+* **Fixed, from the app's error log:**
+  * dragging a graph in a list could fail ("Can't pickle local object … lambda") and leave the next drawing with an error;
+  * **Combine into one figure…** failed at once ("cannot unpack non-iterable bool object");
+  * **File ▸ Add data files** did nothing, and some Add buttons failed ("takes 0 positional arguments but 1 was given");
+  * adding files failed when the project last used had been deleted ("'NoneType' object is not subscriptable").
+
 ## 5.59.15
 
 * **Fixed: Origin closed by itself after the app had drawn in it.** When Origin was not open yet, the app started it - and that Origin closed as soon as the drawing had finished, because nothing held it any more. With **Keep Origin open afterwards** (Settings ▸ Files) the app now holds Origin until you close Origin or the app. To keep Origin open even after closing the app, open Origin yourself before drawing: the app then draws into your Origin.

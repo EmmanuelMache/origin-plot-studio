@@ -97,12 +97,12 @@ class Workbench:
         def add_files(paths=None, project=None, on_done=None):
             if paths is None and self.active_project:
                 return self.ws.pages.widget(6).add_files()
-            slug=self.active_project
+            slug=self.active_project if self.active_project and WP.get(self.active_project) else None      # a project deleted meanwhile is not used
             if project and (not slug or (WP.get(slug) or {}).get('name')!=project):
                 slug=next((s for s,p in WP.list_projects() if p['name']==project),None)
             if slug and paths:
                 WP.add_files(slug,paths); self.open_projects.add(slug); self._changed.add(slug)
-                project=WP.get(slug)['name']
+                project=(WP.get(slug) or {}).get('name',project)
             def done(items):
                 if slug:
                     for item in items: item.project_id=slug; item.project=project
@@ -782,8 +782,8 @@ class Workbench:
             slug=self.active_project if self.active_project and WP.get(self.active_project) else None
             if slug and project is None:
                 WP.add_files(slug,paths);self.open_projects.add(slug);self._changed.add(slug)
-                project=WP.get(slug)['name']
-            elif project and slug and WP.get(slug)['name']!=project:
+                project=(WP.get(slug) or {}).get('name',project)
+            elif project and slug and (WP.get(slug) or {}).get('name')!=project:
                 slug=next((s for s,p in WP.list_projects() if p['name']==project),None)
             def done(items):
                 if slug:
@@ -877,7 +877,7 @@ class Workbench:
         fm.addAction('Open portable project…',sh.import_project)
         fm.addAction('Export portable project…',sh.export_project); fm.addAction('Close active project',sh.close_project)
         # All entry points share project-aware imports.
-        w.add_files=lambda: sh.add_files()
+        w.add_files=lambda *_a, **_k: sh.add_files()        # buttons and menus give their 'checked' (True / False): not files
         w.dropEvent=lambda event: sh.dropEvent(event)
 
     def edit_graph(self):

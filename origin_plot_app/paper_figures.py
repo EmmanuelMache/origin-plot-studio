@@ -488,7 +488,8 @@ def _panel_twin(fig, ax, book, p, recipe, st, drawn):
         for t in lab.get("texts") or []:
             try:
                 kw = dict(fontsize=t.get("size", st.get("bold_label", st["label_size"]) if t.get("bold") else st["label_size"]), color=colour(t.get("color"), "#000000"), ha=t.get("ha", "left"), va="center",
-                          fontweight="bold" if t.get("bold") else "normal", linespacing=1.15, zorder=12, annotation_clip=False)
+                          fontweight="bold" if t.get("bold") else "normal", linespacing=1.15, zorder=12, annotation_clip=False,
+                          multialignment="left")          # a text of two lines stands where the sheet says, its lines starting at one edge (as the reference figure): centring each line on its own looked wrong
                 xy_t = (float(t["x"]), on_top(t.get("axis", "left"), t["y"]))
                 if t.get("tip") is not None:
                     tip = (float(t["tip"][0]), on_top(t.get("tip_axis", "left"), t["tip"][1]))

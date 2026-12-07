@@ -129,7 +129,7 @@ def install_header(w,controller):
     sh=w.pages.widget(6)
     for action in w.file_btn.menu().actions():
         if action.text().split('\t')[0].strip().startswith('Add data files'):
-            action.triggered.disconnect(); action.triggered.connect(sh.add_files)
+            action.triggered.disconnect(); action.triggered.connect(lambda _checked=False: sh.add_files())        # 'checked' is not a list of files
             actions = w.file_btn.menu().actions(); after = actions[actions.index(action) + 1] if actions.index(action) + 1 < len(actions) else None
             folder_action = QAction('Add a folder of data files…', w); folder_action.triggered.connect(lambda _=False: (w.go(6), sh.add_disk_folder()))
             folder_action.setToolTip('Every data file in a folder, its sub-folders too, as a folder of the project')

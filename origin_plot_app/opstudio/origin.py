@@ -132,9 +132,10 @@ def read_figure(fig):
              "xlog": ax.get_xscale() == "log", "ylog": ax.get_yscale() == "log", "xlabel": ax.get_xlabel(), "ylabel": ax.get_ylabel(),
              "title": ax.get_title(loc="left") or ax.get_title(), "title_bold": True, "curves": [], "bars": [], "zones": [], "texts": [], "vlines": [], "arrows": [], "legend": None,
              "xticklabels": any(t.get_visible() and t.get_text() for t in ax.get_xticklabels()), "yticklabels": any(t.get_visible() and t.get_text() for t in ax.get_yticklabels()),
-             "tick_pt": (ax.get_xticklabels()[0].get_fontsize() if ax.get_xticklabels() else 8), "label_pt": ax.xaxis.label.get_fontsize(), "title_pt": ax.title.get_fontsize(),
+             "tick_pt": (ax.get_xticklabels()[0].get_fontsize() if ax.get_xticklabels() else 8), "label_pt": ax.xaxis.label.get_fontsize(), "ylabel_pt": ax.yaxis.label.get_fontsize(), "title_pt": ax.title.get_fontsize(),
              "axis_pt": ax.spines["left"].get_linewidth() if "left" in ax.spines else 0.8, "frame": all(ax.spines[s].get_visible() for s in ("top", "right") if s in ax.spines),
-             "ticks_in": True, "right_axis": False, "cat_labels": None, "ylabel_color": _rgb(ax.yaxis.label.get_color()),
+             "ticks_in": True, "right_axis": False, "cat_labels": None, "ylabel_color": _rgb(ax.yaxis.label.get_color()), "has_twin": False,
+             "ytick_color": _rgb(ax.get_yticklabels()[0].get_color()) if ax.get_yticklabels() else (0, 0, 0),
              "xinc": _tick_step(ax.xaxis, x0, x1, ax.get_xscale()), "yinc": _tick_step(ax.yaxis, y0, y1, ax.get_yscale()),
              "xminor": _minor_count(ax.xaxis, x0, x1), "yminor": _minor_count(ax.yaxis, y0, y1), "xlabel_at": None, "ylabel_at": None, "ylabel_rot": 90.0,
              "title_left": bool(ax.get_title(loc="left")), "title_bold": str(ax.title.get_fontweight()) in ("bold", "700", "heavy") or str(getattr(ax, "_left_title", ax.title).get_fontweight()) in ("bold", "700", "heavy")}
@@ -216,8 +217,13 @@ def read_figure(fig):
                     if not bx: x = x0 + x * (x1 - x0)
                     if not by: y = y0 + y * (y1 - y0)
                 except Exception: continue
+            ha_ = t.get_ha()
+            if "\n" in s and ha_ in ("center", "right") and getattr(t, "_multialignment", None) == "left" and not t.get_rotation() and not L["xlog"]:
+                try:                                                      # lines that start at one edge: sent from that edge (Origin would centre every line on its own)
+                    bb_ = t.get_window_extent(fig.canvas.get_renderer()); x = float(ax.transData.inverted().transform((bb_.x0, bb_.y0))[0]); ha_ = "left"
+                except Exception: pass
             L["texts"].append({"text": s, "x": float(x), "y": float(y), "pt": float(t.get_fontsize()), "colour": _rgb(t.get_color()), "bold": str(t.get_fontweight()) in ("bold", "700", "heavy"),
-                               "rotate": float(t.get_rotation()), "ha": t.get_ha(), "va": t.get_va()})
+                               "rotate": float(t.get_rotation()), "ha": ha_, "va": t.get_va()})
             ap = getattr(t, "arrow_patch", None) if isinstance(t, Annotation) else None
             if ap is not None and ap.get_visible():                               # the arrow of a text: from where it leaves the text to the point it shows
                 try:
@@ -286,13 +292,21 @@ def _axis_cmds(L, k):
     if L.get("xinc"): ex(f"layer.x.inc={L['xinc']:.6g};"); soft(f"layer.x.minor={int(L.get('xminor') or 0)};")      # the same numbered ticks as in the app (Origin chose its own: 5, 10, 15 where the figure has 20, 40, 60)
     if L.get("yinc"): ex(f"layer.y.inc={L['yinc']:.6g};"); soft(f"layer.y.minor={int(L.get('yminor') or 0)};")
     if L["right_axis"]:
-        soft(f"layer.link={L['linked_to']};"); soft("layer.x.link=1;"); ex("layer.x.showAxes=0;"); ex("layer.y.showAxes=2;"); soft("layer.y.showLabels=0;"); soft("layer.y2.showLabels=1;"); soft("layer.y2.ticks=5;")
+        # the second y axis: its own layer, the axis and its numbers on the RIGHT only (the commands the app's TGA / DTG graphs
+        # have always used: 'showLabels=2' is the right side). Its own x axis is hidden with its numbers - before, they stood
+        # over those of the first layer (every temperature twice) and the numbers of this axis stood on the LEFT.
+        soft(f"layer.link={L['linked_to']};"); soft("layer.x.link=1;")
+        ex("layer.x.showAxes=0;"); ex("layer.x.showLabels=0;"); soft("layer.x.ticks=0;"); soft("layer.x2.ticks=0;")
+        ex("layer.y.showAxes=2;"); ex("layer.y.ticks=5;"); ex(f"layer.y.showLabels={2 if L['yticklabels'] else 0};")
+        c_ = L.get("ytick_color") or (0, 0, 0)
+        if tuple(c_) != (0, 0, 0): soft(f"layer.y.label.color=color({c_[0]},{c_[1]},{c_[2]});"); soft(f"layer.y.color=color({c_[0]},{c_[1]},{c_[2]});")
     else:
-        ex(f"layer.x.showAxes={3 if L['frame'] else 1};"); ex(f"layer.y.showAxes={3 if L['frame'] else 1};")
-        ex("layer.x.ticks=5;"); ex("layer.y.ticks=5;"); ex(f"layer.x2.ticks={5 if L['frame'] else 0};"); ex(f"layer.y2.ticks={5 if L['frame'] else 0};")
+        rside = L["frame"] and not L.get("has_twin")                       # with a second y axis the right side and its ticks come from that layer
+        ex(f"layer.x.showAxes={3 if L['frame'] else 1};"); ex(f"layer.y.showAxes={3 if rside else 1};")
+        ex("layer.x.ticks=5;"); ex("layer.y.ticks=5;"); ex(f"layer.x2.ticks={5 if L['frame'] else 0};"); ex(f"layer.y2.ticks={5 if rside else 0};")
         ex("layer.x2.showLabels=0;"); ex("layer.y2.showLabels=0;")
         ex(f"layer.x.showLabels={1 if L['xticklabels'] and not L['cat_labels'] else 0};"); ex(f"layer.y.showLabels={1 if L['yticklabels'] else 0};")
-    tp = max(4, int(round(L["tick_pt"] * k))); ex(f"layer.x.label.pt={tp}; layer.y.label.pt={tp};"); soft(f"layer.y2.label.pt={tp};")
+    tp = max(4, int(round(L["tick_pt"] * k))); ex(f"layer.x.label.pt={tp}; layer.y.label.pt={tp};")
     for a in ("x", "y", "x2", "y2"): soft(f"layer.{a}.thickness={max(0.5, L['axis_pt'] * k):.3g};")
     if L["cat_labels"]:                                                    # names under the columns: the numbers of the axis are hidden every way Origin 2018 needs
         soft("layer.x.label.color=color(255,255,255);"); soft("layer.x.label.pt=4;"); soft("layer.x.minor=0;")
@@ -324,6 +338,8 @@ def _build(driver, fig, name):
         (x0, x1) = L["x"]; win_ = max(1e-6, W * L["width"] / 100.0)
         if L["xlog"]: return lambda x, inch: float(10 ** (np.log10(x) + inch / win_ * (np.log10(x1) - np.log10(x0)))) if x > 0 else x
         return lambda x, inch: float(x + inch / win_ * (x1 - x0))
+    for L in R["layers"]:
+        if L["right_axis"] and 0 < L.get("linked_to", 0) <= len(R["layers"]): R["layers"][L["linked_to"] - 1]["has_twin"] = True
     for i, L in enumerate(R["layers"], 1):
         d.layer(g, i, L["left"], L["top"], L["width"], L["height"], new=i > 1)
     plots = {}                                                              # layer -> what was plotted in it, in Origin's order (for the keys of the legends)
@@ -371,7 +387,8 @@ def _build(driver, fig, name):
         if L["xlabel"].strip() and L.get("xlabel_at"):
             tx, ty = place(L, *L["xlabel_at"]); _text(d, L["xlabel"], tx, ty, lp * k, (0, 0, 0), False, ha="center", va="center", up=up, pt_true=lp)
         if L["ylabel"].strip() and L.get("ylabel_at"):
-            tx, ty = place(L, *L["ylabel_at"]); _text(d, L["ylabel"], tx, ty, lp * k, L["ylabel_color"], False, rotate=L.get("ylabel_rot", 90.0), ha="center", va="center", up=up, pt_true=lp)
+            yp = L.get("ylabel_pt") or lp                                       # its own size: the x title's size is not the y title's (a panel without an x title gave a small y title)
+            tx, ty = place(L, *L["ylabel_at"]); _text(d, L["ylabel"], tx, ty, yp * k, L["ylabel_color"], False, rotate=L.get("ylabel_rot", 90.0), ha="center", va="center", up=up, pt_true=yp)
         if L["cat_labels"]:
             for xv, t in zip(*L["cat_labels"]):
                 if t.strip() and min(x0, x1) <= xv <= max(x0, x1): _text(d, t, xv, up(y0, -0.035 - 0.25 * L["tick_pt"] / 72.0), L["tick_pt"] * k, (0, 0, 0), False, ha="center", va="top", up=up, pt_true=L["tick_pt"])

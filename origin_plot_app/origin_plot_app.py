@@ -104,6 +104,75 @@ def keep_origin(org):
     return True
 
 
+ORIGIN_EXE = re.compile(r"origin\d*(?:_64)?\.exe", re.I)          # Origin.exe, Origin64.exe, Origin95_64.exe (not Origin Plot Studio)
+NOWINDOW = 0x08000000                                              # CREATE_NO_WINDOW: no black window flashes up
+OWN_PROGRAM = 0x00000008 | 0x00000200                              # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP: Origin does not belong to the app
+
+
+def exe_from_command(cmd):
+    """The program in the command Windows keeps for Origin's automation ('"C:\\...\\Origin64.exe" /Automation')."""
+    cmd = str(cmd or "").strip()
+    m = re.match(r'"([^"]+?\.exe)"', cmd, re.I) or re.match(r"(.+?\.exe)(?:\s|$)", cmd, re.I)
+    return m.group(1) if m else None
+
+
+def origin_exe():
+    """Where Origin is installed, read from the registry (the program its automation starts). None when not known."""
+    try: import winreg
+    except Exception: return None
+    for prog in ("Origin.ApplicationSI", "Origin.Application"):
+        try:
+            clsid = winreg.QueryValue(winreg.HKEY_CLASSES_ROOT, prog + "\\CLSID")
+            exe = exe_from_command(winreg.QueryValue(winreg.HKEY_CLASSES_ROOT, "CLSID\\" + clsid + "\\LocalServer32"))
+        except OSError: continue
+        if exe and os.path.isfile(exe): return exe
+    return None
+
+
+def origin_windows(text):
+    """From 'tasklist /V /FO CSV /NH': (Origin is running, the titles of its windows)."""
+    rows = list(csv.reader(str(text or "").splitlines()))
+    mine = [r for r in rows if r and ORIGIN_EXE.fullmatch(r[0].strip())]
+    return bool(mine), [r[-1].strip() for r in mine if len(r) > 1 and r[-1].strip() not in ("", "N/A")]
+
+
+def _tasklist(titles=True):
+    import subprocess
+    return subprocess.run(["tasklist"] + (["/V"] if titles else []) + ["/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=30, creationflags=NOWINDOW).stdout
+
+
+def start_origin(log=None, wait=90, tasks=None, launch=None, exe=None, sleep=None, clock=None):
+    """Origin that the automation (COM) starts is Origin under remote control: it closes by itself as soon as the drawing
+    lets go of it, and you cannot close it yourself while the app holds it. So when Origin is not open yet, the app starts
+    it as an ordinary program of its own (as if you had double-clicked it) and then draws into it: that Origin stays open
+    when the drawing ends and when you close the app. Returns 'open' (Origin was already open), 'started', or None (not
+    possible here: the automation starts Origin as before)."""
+    import time
+    tasks = tasks or _tasklist; sleep = sleep or time.sleep; clock = clock or time.time
+    try: running, _t = origin_windows(tasks(False))        # quick: is Origin open at all
+    except Exception: return None
+    if running: return "open"
+    exe = exe if exe is not None else origin_exe()
+    if not exe: return None
+    try:
+        if launch is not None: launch(exe)
+        else:
+            import subprocess
+            subprocess.Popen([exe], cwd=os.path.dirname(exe), close_fds=True, creationflags=OWN_PROGRAM)
+    except Exception as e:
+        if log: log(f"   (Origin could not be started as a program of its own: {e}; it is started through its automation instead)")
+        return None
+    if log: log("Starting Origin (as an ordinary program: it stays open after the drawing) ...")
+    t0 = clock()
+    while clock() - t0 < wait:                                     # until Origin's main window is there (its title names Origin)
+        sleep(1)
+        try: running, titles = origin_windows(tasks(True))
+        except Exception: continue
+        if any("origin" in t.lower() for t in titles):
+            sleep(3); return "started"                              # a moment more: Origin registers its automation after its window shows
+    return "started"
+
+
 class Busy(Exception):
     """Another drawing is still running in Origin."""
 
@@ -134,12 +203,14 @@ class Driver:
             import pythoncom, win32com.client
             pythoncom.CoInitialize()
             self.lock = draw_lock()                              # Origin runs once per computer: two drawings at the same time would write into each other's workbooks
+            self.how = start_origin(log)                         # not open yet: started as a program of its own, so it does not close when the drawing ends
             self.org = win32com.client.Dispatch("Origin.ApplicationSI")
             try: self.org.Visible = 1
             except Exception: pass
             if new_project:
                 try: self.org.NewProject()
                 except Exception: pass
+        if dry: self.how = "dry"
         self.gone = None                                         # the command after which Origin was no longer there (closed or crashed)
         try: self.live = open(os.path.join(self.tmp, "origin_commands_log.txt"), "w", encoding="utf-8", buffering=1)      # written as the commands go out: if Origin closes, the last line shows where
         except Exception: self.live = None
@@ -580,15 +651,23 @@ class Driver:
         except Exception: self.check_text = ""
         if self.gone is not None:
             self.log("The Origin project could not be saved: Origin had closed. The app's own files (PNG, PDF) of the graphs are in " + self.out)
-            self.unlock(); return
+            self.release(); self.unlock(); return
         try: self.org.Save(path); self.log("Origin project saved: " + path)
         except Exception as e: self.log(f"Project not saved automatically ({e}). Use File > Save Project As in Origin.")
         if not keep_open:
             try: self.org.Exit()
             except Exception: pass
-        elif not self.dry and keep_origin(self.org):           # 'Keep Origin open afterwards': Origin no longer closes when the drawing ends
+        elif not self.dry and getattr(self, "how", None) in ("open", "started"):
+            self.log("Origin stays open: close it yourself when you have finished.")     # an ordinary Origin: it stays by itself, and the app lets go of it so you can close it
+        elif not self.dry and keep_origin(self.org):           # Origin started by its automation: held, or it would close when the drawing ends
             self.log("Origin stays open while Origin Plot Studio is open. To keep it open after you close the app, save your work in Origin - or open Origin yourself before drawing: the app then draws into your Origin, and it stays.")
+        self.release()
         self.unlock()
+
+    def release(self):
+        """Let go of Origin once the drawing is done: an Origin the app still held could not be closed by you
+        ('Origin cannot be closed because it is being controlled by another application')."""
+        if not self.dry: self.org = None
 
     def __del__(self): self.unlock()
 
@@ -803,7 +882,7 @@ def import_origin_project(path, outdir, log):
     """Open an Origin project (.opju, .opj) in Origin and write every workbook as a CSV file the app can read (column names
     in the first row, units in the second). Returns the CSV files. New: these Origin commands could not be tested."""
     import pythoncom, win32com.client
-    pythoncom.CoInitialize(); org = win32com.client.Dispatch("Origin.ApplicationSI")
+    pythoncom.CoInitialize(); start_origin(log); org = win32com.client.Dispatch("Origin.ApplicationSI")
     try: org.Visible = 1
     except Exception: pass
     os.makedirs(outdir, exist_ok=True); ok = False
