@@ -485,6 +485,28 @@ def _panel_twin(fig, ax, book, p, recipe, st, drawn):
             y = float(y)
             if ax2 is None or side == "right" or l1 == l0: return y
             return r0 + (y - l0) / (l1 - l0) * (r1 - r0)
+        def snap_tip(side, tx, ty):
+            """The arrow ends ON its curve: a tip on the right axis (DTG) goes to the bottom (or top) of the dip (peak)
+            within 3 % of the x range, a tip on the left axis (TG) onto the curve at its x - when the sheet's point is
+            near (15 % / 10 % of the axis). A sheet's tip beside the dip (e.g. 136 °C for a dip at 129 °C) pointed past it."""
+            side = "right" if side == "right" and "right" in curves else "left"
+            if side not in curves: return tx, ty
+            cx, cy = curves[side]; ok = np.isfinite(cx) & np.isfinite(cy); cx, cy = cx[ok], cy[ok]
+            if len(cx) < 5: return tx, ty
+            o = np.argsort(cx); cx, cy = cx[o], cy[o]
+            lo, hi = (r0, r1) if side == "right" else (l0, l1); span = abs(hi - lo) or 1.0
+            if side == "right":
+                w = 0.03 * abs(x1 - x0); m = np.where((cx >= tx - w) & (cx <= tx + w))[0]
+                if len(m) >= 5:
+                    best = None
+                    for k in (m[np.argmin(cy[m])], m[np.argmax(cy[m])]):
+                        if k in (m[0], m[-1]): continue                         # at the edge of the window: not a dip or a peak here
+                        if abs(cy[k] - ty) <= 0.15 * span and (best is None or abs(cy[k] - ty) < abs(cy[best] - ty)): best = k
+                    if best is not None: return float(cx[best]), float(cy[best])
+            if cx[0] <= tx <= cx[-1]:
+                yc = float(np.interp(tx, cx, cy))
+                if abs(yc - ty) <= 0.10 * span: return tx, yc
+            return tx, ty
         for t in lab.get("texts") or []:
             try:
                 kw = dict(fontsize=t.get("size", st.get("bold_label", st["label_size"]) if t.get("bold") else st["label_size"]), color=colour(t.get("color"), "#000000"), ha=t.get("ha", "left"), va="center",
@@ -492,7 +514,8 @@ def _panel_twin(fig, ax, book, p, recipe, st, drawn):
                           multialignment="left")          # a text of two lines stands where the sheet says, its lines starting at one edge (as the reference figure): centring each line on its own looked wrong
                 xy_t = (float(t["x"]), on_top(t.get("axis", "left"), t["y"]))
                 if t.get("tip") is not None:
-                    tip = (float(t["tip"][0]), on_top(t.get("tip_axis", "left"), t["tip"][1]))
+                    sx_, sy_ = snap_tip(t.get("tip_axis", "left"), float(t["tip"][0]), float(t["tip"][1])) if p.get("snap_tips", True) else (float(t["tip"][0]), float(t["tip"][1]))
+                    tip = (sx_, on_top(t.get("tip_axis", "left"), sy_))
                     top_ax.annotate(t["text"], xy=tip, xytext=xy_t, arrowprops=dict(arrowstyle="->", color=kw["color"], lw=st.get("arrow_lw", 1.1), shrinkA=3, shrinkB=0, mutation_scale=st.get("arrow_head", 10)), **kw)
                 else:
                     top_ax.annotate(t["text"], xy=xy_t, **kw)

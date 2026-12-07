@@ -2,6 +2,13 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.17
+
+* **Origin still closed after drawing.** A safeguard that does not depend on why: when the drawing has ended and the project is saved, the app watches for 15 seconds; if Origin closes in that time, the app opens the saved project again in Origin, as if you had double-clicked it. That Origin is an ordinary one and stays open.
+* **TG–DTG figures: every arrow now ends on its curve.** An arrow to the DTG curve ends at the bottom of the dip (or the top of the peak) next to the point the Labels sheet gives; an arrow to the TG curve ends on the curve at its temperature. Before, a tip given beside the dip (e.g. 136 °C for the dehydration dip at 129 °C) pointed past it. Only points near the curve are moved; a figure can switch this off (`snap_tips: false`).
+* **Arrows in Origin have heads:** each head is drawn as two short lines (Origin showed plain lines).
+* If **Keep Origin open afterwards** (Settings ▸ Files) is off, the app closes Origin at the end - as before - but now says so in the log and in the result, with where to tick it.
+
 ## 5.59.16
 
 * **Fixed: Origin still closed by itself after drawing.** An Origin started through Windows automation is Origin under remote control: it closes when the program that started it lets go, and holding it (5.59.15) did not keep it open. Now, when Origin is not open yet, the app **starts Origin as an ordinary program** - as if you had double-clicked it - waits until its window is there, and then draws into it. That Origin stays open when the drawing ends and when you close the app.

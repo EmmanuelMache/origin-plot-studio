@@ -162,7 +162,7 @@ Checked on the merged code. "Test" names the automated check; where there is non
 
 Everything the app did before, on the merged code:
 
-* All 53 test files: 2 679 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
+* All 53 test files: 2 690 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
 * **Commands, menus, shortcuts:** an inventory of the merged window against the window of 5.56.0 — no entry of the File, View, Tools or Help menu is missing (30 / 45 / 27 / 9 entries), none of the 33 keyboard shortcuts, and no command of the command search except the five that were buttons of the old Start here page and have a renamed equivalent.
 * **The app's own update check** (`self_update.check`, merged against 5.56.0): the same Origin commands for 10 of 10 example files; no program file of 5.56.0 is missing.
 
@@ -234,6 +234,21 @@ Tested in `tests/test_workbook_editing.py` (76 checks), `tests/test_workspace_ac
 3. Send to PowerPoint / Word through Windows automation into the open presentation or document, with the file route as fall-back. **Not run against PowerPoint or Word** - there is neither here; the calls are checked against stand-ins that record them.
 4. Each graph of a multi-graph figure for itself: Select range, the calculation on a selection, Reset axes. Zoom and Pan already acted on the graph under the mouse; graphs that share an x axis by design (stacked panels) still move together in x.
 5. Analysis: Delete on the file list; Remove carries through the app.
+
+### Arrows on their curves, 5.59.17
+
+Tested in `tests/test_twin_axes.py` (63 checks, 5 new).
+
+1. `paper_figures._panel_twin.snap_tip(axis, x, y)`: right axis - the extremum (min or max, the one nearer the sheet's y) of the right curve within ±3 % of the x range, if it is not at the window's edge and within 15 % of the axis; left axis - the curve's value at x, if within 10 % of the axis; otherwise the sheet's point. Off with the panel key `snap_tips: false`.
+2. `opstudio.origin._arrow_head(L, W, H, arrow)`: two lines 0.11 in long, ±24° from the arrow at its tip, in layer units (linear axes); sent as `draw -n ops_arrow_i_jh1/h2 -l`.
+
+### Origin opened again if it closes after drawing, 5.59.17
+
+Tested in `tests/test_origin_lifetime.py` (35 checks, 6 new; stand-ins for tasklist and for opening a file - **not run against Origin**).
+
+1. `Driver.save` with Keep open (not dry) ends with `watch_close(path)`: `saved_project` finds the file Origin wrote (.opj or .opju), `origin_count` counts the Origin programs, and a daemon thread runs `reopen_if_closed`: every second for 15 s it counts again; fewer than at the end of the drawing means Origin closed, and the project is opened with `os.startfile` (an ordinary Origin). Nothing happens without a project file or without tasklist.
+2. Keep open off: `closed_by_setting`, a log line and a part of the result say that the app closed Origin and where to change it.
+3. Why: the user reported Origin closing after drawing with 5.59.15 / 5.59.16; the cause could not be seen here (no Origin). This safeguard gives the outcome asked for whatever the cause.
 
 ### Origin started as an ordinary program, 5.59.16
 

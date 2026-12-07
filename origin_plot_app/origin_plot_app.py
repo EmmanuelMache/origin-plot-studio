@@ -136,6 +136,35 @@ def origin_windows(text):
     return bool(mine), [r[-1].strip() for r in mine if len(r) > 1 and r[-1].strip() not in ("", "N/A")]
 
 
+def origin_count(text):
+    """How many Origin programs run, from 'tasklist /FO CSV /NH'."""
+    return sum(1 for r in csv.reader(str(text or "").splitlines()) if r and ORIGIN_EXE.fullmatch(r[0].strip()))
+
+
+def saved_project(path):
+    """The project file Origin wrote: asked for .opj, Origin 2018 and newer may write .opju."""
+    for p in (path, os.path.splitext(path)[0] + ".opju", path + "u"):
+        if p and os.path.isfile(p): return p
+    return None
+
+
+def reopen_if_closed(path, before, tasks=None, opener=None, sleep=None, wait=15):
+    """Once the drawing has let go of Origin: if Origin closed by itself within `wait` seconds (fewer Origin programs run
+    than at the end of the drawing), the saved project is opened again in Origin, as if you had double-clicked it - so
+    the drawing is on show in an ordinary Origin, which stays. Returns True when it was opened again."""
+    import time
+    tasks = tasks or _tasklist; sleep = sleep or time.sleep
+    opener = opener or (lambda p_: os.startfile(p_))
+    for _ in range(int(wait)):
+        sleep(1)
+        try: n = origin_count(tasks(False))
+        except Exception: return False
+        if n < before:
+            try: opener(path); return True
+            except Exception: return False
+    return False
+
+
 def _tasklist(titles=True):
     import subprocess
     return subprocess.run(["tasklist"] + (["/V"] if titles else []) + ["/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=30, creationflags=NOWINDOW).stdout
@@ -655,6 +684,8 @@ class Driver:
         try: self.org.Save(path); self.log("Origin project saved: " + path)
         except Exception as e: self.log(f"Project not saved automatically ({e}). Use File > Save Project As in Origin.")
         if not keep_open:
+            self.closed_by_setting = True
+            self.log("Origin is closed now because 'Keep Origin open afterwards' is off (Settings > Files). Tick it to keep Origin open after drawing.")
             try: self.org.Exit()
             except Exception: pass
         elif not self.dry and getattr(self, "how", None) in ("open", "started"):
@@ -663,6 +694,21 @@ class Driver:
             self.log("Origin stays open while Origin Plot Studio is open. To keep it open after you close the app, save your work in Origin - or open Origin yourself before drawing: the app then draws into your Origin, and it stays.")
         self.release()
         self.unlock()
+        if keep_open and not self.dry: self.watch_close(path)
+
+    def watch_close(self, path, tasks=None, opener=None, sleep=None, start=None):
+        """The safeguard: Origin was reported to close after drawing however it was held. If it closes within 15 s of
+        the end of the drawing, the saved project is opened again in Origin (an ordinary Origin, which stays)."""
+        proj = saved_project(path)
+        if not proj: return None
+        try: before = origin_count((tasks or _tasklist)(False))
+        except Exception: return None
+        if before < 1: before = 1                                   # Origin had already gone: open the project at once
+        self.log("If Origin closes now, the app opens the saved project in Origin again: " + proj)
+        job = lambda: reopen_if_closed(proj, before, tasks=tasks, opener=opener, sleep=sleep)
+        if start is not None: return start(job)
+        import threading
+        threading.Thread(target=job, daemon=True, name="reopen-origin").start(); return True
 
     def release(self):
         """Let go of Origin once the drawing is done: an Origin the app still held could not be closed by you
@@ -875,6 +921,7 @@ def run_items(items, outdir, log, style=None, dry=False, png=True, pdf=True, kee
     if drv.missing: msg += f" · {drv.missing} CURVES WERE NOT DRAWN by Origin (lines starting with !!)"
     if getattr(drv, "check_text", ""): msg += " · " + drv.check_text
     if drv.failed: msg += f" · {drv.failed} Origin commands were not accepted (lines in brackets above): look at those graphs in Origin"
+    if getattr(drv, "closed_by_setting", False): msg += " · Origin was closed at the end because 'Keep Origin open afterwards' is off (Settings > Files)"
     if getattr(drv, "gone", None): msg += " · ORIGIN CLOSED during the drawing: the graphs after that point are not in Origin (the app's own PNG / PDF files are made all the same). Open Origin yourself and draw again"
     drv.result["text"] = msg; log("Result: " + msg + f"\nFiles are in: {drv.out}"); return drv
 

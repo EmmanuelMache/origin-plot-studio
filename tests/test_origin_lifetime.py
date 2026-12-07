@@ -150,5 +150,30 @@ try:
 finally:
     opa.keep_origin = real_keep
 
+# ------------------------------------------------------------------ safeguard: Origin closed after the drawing anyway -> the saved project is opened again
+one = '"Origin64.exe","300","Console","1","280,000 K"\n'; none_ = '"explorer.exe","100","Console","1","50,000 K"\n'
+def watch(lists, before_list, proj_exists=True):
+    seen = list(lists); opened = []; t = [0]
+    def tasks(_titles): return seen.pop(0) if len(seen) > 1 else seen[0]
+    pdir = Path(tempfile.mkdtemp()); pth = pdir / "p.opj"
+    if proj_exists: (pdir / "p.opju").write_text("x")                         # Origin 2018+ writes .opju when asked for .opj
+    said_ = []; d_ = opa.Driver(str(pdir), said_.append, dry=True)
+    jobs = []; r = d_.watch_close(str(pth), tasks=lambda _t: before_list, opener=opened.append, sleep=lambda s: None, start=jobs.append)
+    if jobs:
+        res = opa.reopen_if_closed(opa.saved_project(str(pth)), opa.origin_count(before_list), tasks=tasks, opener=opened.append, sleep=lambda s: None)
+    else: res = None
+    return r, res, opened, said_
+check("Origin programs are counted (not Origin Plot Studio)", opa.origin_count(one + one + quiet) == 2 and opa.origin_count(quiet) == 0)
+r_, res_, op_, s_ = watch([one, one, none_], one)
+check("Origin closes by itself after the drawing: the saved project (.opju) is opened again in Origin", res_ is True and len(op_) == 1 and op_[0].endswith("p.opju") and any("opens the saved project" in m for m in s_), (res_, op_))
+r_, res_, op_, s_ = watch([one], one)
+check("Origin stays open: nothing is opened again", res_ is False and op_ == [])
+r_, res_, op_, s_ = watch([none_], none_, proj_exists=False)
+check("no project file was saved: nothing to open, nothing waits", r_ is None and op_ == [])
+check("no tasklist (not Windows): nothing waits", opa.Driver(str(out), [].append, dry=True).watch_close(str(out / "x.opj"), tasks=lambda _t: (_ for _ in ()).throw(OSError())) is None)
+said5 = []; d5 = opa.Driver(str(out), said5.append, dry=True); org5 = Live(); d5.org = org5; d5.dry = False; d5.how = "started"; d5.watch_close = lambda *a, **k: None
+d5.save(False, "p.opj")
+check("'Keep Origin open afterwards' off: closing Origin is said plainly, with where to tick it", org5.exited and any("'Keep Origin open afterwards' is off" in m for m in said5), said5)
+
 print(f"\n{ok} passed, {fail} failed")
 sys.exit(1 if fail else 0)

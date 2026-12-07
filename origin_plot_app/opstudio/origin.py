@@ -11,7 +11,7 @@ what is on the figure is sent.
 
 The same list of commands can be written as a LabTalk script file (.ogs), and - on a computer with Origin - the graph
 can be stored as an Origin graph template (.otpu) beside it."""
-import os, re
+import os, re, math
 import numpy as np
 from matplotlib import colors as mcolors
 from matplotlib.lines import Line2D
@@ -283,6 +283,23 @@ def send(driver, fig, name, picture_dir=None):
     return g, diff
 
 
+def _arrow_head(L, W, H, ar, length_in=0.11, half_angle=24.0):
+    """The two ends of an arrow head at the tip (x1, y1) of an arrow, in the units of its layer: lines `length_in` inches
+    long, `half_angle` degrees either side of the arrow. [] on a logarithmic axis or a zero-length arrow."""
+    if L["xlog"] or L["ylog"]: return []
+    (x0, x1), (y0, y1) = L["x"], L["y"]
+    win, hin = W * L["width"] / 100.0, H * L["height"] / 100.0
+    if x1 == x0 or y1 == y0 or win <= 0 or hin <= 0: return []
+    sx, sy = win / (x1 - x0), hin / (y1 - y0)                              # inches per unit
+    dx, dy = (ar["x1"] - ar["x0"]) * sx, (ar["y1"] - ar["y0"]) * sy; n = math.hypot(dx, dy)
+    if n < 1e-9: return []
+    ux, uy = dx / n, dy / n; out = []
+    for sgn in (1, -1):
+        a = math.radians(sgn * half_angle); rx, ry = ux * math.cos(a) - uy * math.sin(a), ux * math.sin(a) + uy * math.cos(a)
+        out.append((ar["x1"] - length_in * rx / sx, ar["y1"] - length_in * ry / sy))
+    return out
+
+
 def _axis_cmds(L, k):
     """The commands for the axes of one layer: ranges, scales, frame, tick steps, sizes. [(command, optional)]"""
     c = []; ex = lambda t: c.append((t, False)); soft = lambda t: c.append((t, True))
@@ -404,6 +421,9 @@ def _build(driver, fig, name):
             nm_ = f"ops_arrow_{i}_{j_ + 1}"; c_ = ar_["colour"]
             soft(f"draw -n {nm_} -l {{{ar_['x0']:.8g},{ar_['y0']:.8g},{ar_['x1']:.8g},{ar_['y1']:.8g}}};")
             soft(f"{nm_}.color=color({c_[0]},{c_[1]},{c_[2]});"); soft(f"{nm_}.linewidth={max(0.5, ar_['width'] * k):.3g};"); soft(f"{nm_}.arrowEndShape=1;")
+            for h_, (hx_, hy_) in enumerate(_arrow_head(L, W, H, ar_), 1):          # the head as two short lines of its own: Origin showed the arrows without heads
+                nh_ = f"{nm_}h{h_}"; soft(f"draw -n {nh_} -l {{{hx_:.8g},{hy_:.8g},{ar_['x1']:.8g},{ar_['y1']:.8g}}};")
+                soft(f"{nh_}.color=color({c_[0]},{c_[1]},{c_[2]});"); soft(f"{nh_}.linewidth={max(0.5, ar_['width'] * k):.3g};")
         for t in L["texts"]:
             _text(d, t["text"], t["x"], t["y"], t["pt"] * k, t["colour"], t["bold"], rotate=t["rotate"], ha=t["ha"] if t["ha"] in ("left", "center", "right") else "left",
                   va="top" if t["va"] == "top" else "bottom" if t["va"] in ("bottom", "baseline") else "center", up=up, pt_true=t["pt"])

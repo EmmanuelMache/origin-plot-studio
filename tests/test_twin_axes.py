@@ -4,7 +4,7 @@ where it stands and where its arrow points, in the units of the axis the row nam
 draws it as the sheets say (left curve black, right curve and its axis red, legend in the panel, the texts with their
 arrows, a dashed line), lets the texts be switched off like peak labels, and sends the same to Origin (texts, arrows,
 a linked right axis). All data here is a GENERATED TEST FIXTURE - not measured data."""
-import os, sys, tempfile
+import re, os, sys, tempfile
 from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); os.environ.setdefault("MPLBACKEND", "Agg"); os.environ["OPS_NO_OPEN"] = "1"
 os.environ["OPS_SETTINGS_FILE"] = str(Path(tempfile.mkdtemp()) / "settings_modern.json"); os.environ["OPS_PRIVATE_DIR"] = tempfile.mkdtemp()
@@ -105,6 +105,19 @@ yt = [round(v, 6) for v in ax0.get_yticks() if 60 <= v <= 108]
 check("left ticks only up to the curve: the room for the texts above it has no numbers", yt == [60.0, 70.0, 80.0, 90.0, 100.0], yt)
 y2 = [round(v, 6) for v in twin.get_yticks() if -0.42 <= v <= 0.06]
 check("right ticks reach 0 over a rate curve just below it", y2[-1] == 0.0 and y2[0] == -0.4, y2)
+import copy as _cp
+def tips_of(spec_):
+    f_ = sp.composed_draw(spec_); f_.canvas.draw()
+    return [(t.get_text(), tuple(float(v) for v in t.xy)) for a_ in f_.axes for t in a_.texts if getattr(t, "arrow_patch", None) is not None]
+moved = _cp.deepcopy(it.spec); pa_ = moved["composed"][2]["panels"][0]
+tt_ = next(t for t in pa_["labels"]["texts"] if t.get("tip") is not None); tt_["tip"] = [838.0, -0.27]       # beside the dip (bottom at 850 °C, -0.3 %/°C)
+got_ = dict(tips_of(moved))
+k_ = next(k for k in got_ if k.startswith("Step of panel a"))
+check("an arrow whose tip the sheet puts beside a DTG dip ends at the bottom of the dip", abs(got_[k_][0] - 850) <= 1.0 and abs(got_[k_][1] + 0.3) < 0.003, got_[k_])
+kb_ = next(k for k in got_ if k.startswith("Step of panel b")); tb_ = np.arange(40, 1001, 1.0); tgb_ = curves(0.6, 600, 40)[1]
+check("an arrow to the TG curve ends on the curve at its x", abs(got_[kb_][0] - 600) < 1e-6, got_[kb_])
+pa_["snap_tips"] = False; got2_ = dict(tips_of(moved))
+check("... and where a figure says snap_tips: false, the tip stays where the sheet says", abs(got2_[k_][0] - 838) < 1e-6 and abs(got2_[k_][1] + 0.27) < 1e-6, got2_[k_])
 fig.canvas.draw()
 two_line = [t for a_ in fig.axes for t in a_.texts if "\n" in t.get_text()]
 check("a text of two lines: its lines start at one edge, at Text X (they were centred line by line on some computers)",
@@ -149,13 +162,18 @@ check("Origin: four layers, every second one on the right axis linked to the one
 arrows = [a_ for L in R["layers"] for a_ in L["arrows"]]
 check("Origin: the arrows of the texts are read", len(arrows) == 2, len(arrows))
 a0 = R["layers"][1]["arrows"][0]
-check("Origin: the arrow ends where the workbook points (tip in the units of its layer)", abs(a0["x1"] - 850.0) < 1e-6 and abs(a0["y1"] - (-0.3)) < 1e-6, a0)
+check("Origin: the arrow ends where the workbook points, on its curve (tip in the units of its layer)", abs(a0["x1"] - 850.0) < 1e-6 and abs(a0["y1"] - (-0.3)) < 1e-4, a0)
 hd_o = next(t for t in R["layers"][1]["texts"] if t["text"].startswith("Headline"))
 check("Origin: a text keeps its place in the units of its layer", abs(hd_o["y"] - y_on_right) < 1e-9 and hd_o["ha"] == "center")
 import origin_plot_app as opa
 d = opa.Driver(tempfile.mkdtemp(), lambda m: None, dry=True); g, diff = OG.send(d, fig, "generated_twin")
 cmds = d.org.cmds
-check("Origin: each arrow is drawn as a line with an arrow head", sum(1 for c in cmds if c.startswith("draw -n ops_arrow_")) == 2 and any(c.endswith(".arrowEndShape=1;") for c in cmds))
+check("Origin: the head of every arrow is drawn as two short lines of its own (Origin showed lines without heads)",
+      sum(1 for c in cmds if c.startswith("draw -n ops_arrow_") and "h1 -l" in c) == 2 and sum(1 for c in cmds if c.startswith("draw -n ops_arrow_") and "h2 -l" in c) == 2)
+ar0 = next(a_ for L_ in R["layers"] for a_ in (L_.get("arrows") or []))
+hd0 = OG._arrow_head(next(L_ for L_ in R["layers"] if L_.get("arrows")), R["page"][0], R["page"][1], ar0)
+check("... the two head lines start behind the tip, one either side of the arrow", len(hd0) == 2 and all(min(ar0["x0"], ar0["x1"]) - 1 <= hx <= max(ar0["x0"], ar0["x1"]) + 1 for hx, _ in hd0) and hd0[0] != hd0[1], hd0)
+check("Origin: each arrow is drawn as a line with an arrow head", sum(1 for c in cmds if c.startswith("draw -n ops_arrow_") and not re.match(r"draw -n ops_arrow_\d+_\d+h", c)) == 2 and any(c.endswith(".arrowEndShape=1;") for c in cmds))
 check("Origin: the right axis is shown on the linked layers", any("layer.y.showAxes=2;" in c for c in cmds))
 # what Origin was told, layer by layer (the picture from Origin had the right axis numbers on the left, every temperature twice, small y titles)
 per = {}; cur = None
