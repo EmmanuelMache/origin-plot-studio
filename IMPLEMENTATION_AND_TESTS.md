@@ -162,7 +162,7 @@ Checked on the merged code. "Test" names the automated check; where there is non
 
 Everything the app did before, on the merged code:
 
-* All 50 test files: 2 582 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
+* All 51 test files: 2 630 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
 * **Commands, menus, shortcuts:** an inventory of the merged window against the window of 5.56.0 — no entry of the File, View, Tools or Help menu is missing (30 / 45 / 27 / 9 entries), none of the 33 keyboard shortcuts, and no command of the command search except the five that were buttons of the old Start here page and have a renamed equivalent.
 * **The app's own update check** (`self_update.check`, merged against 5.56.0): the same Origin commands for 10 of 10 example files; no program file of 5.56.0 is missing.
 
@@ -234,6 +234,15 @@ Tested in `tests/test_workbook_editing.py` (76 checks), `tests/test_workspace_ac
 3. Send to PowerPoint / Word through Windows automation into the open presentation or document, with the file route as fall-back. **Not run against PowerPoint or Word** - there is neither here; the calls are checked against stand-ins that record them.
 4. Each graph of a multi-graph figure for itself: Select range, the calculation on a selection, Reset axes. Zoom and Pan already acted on the graph under the mouse; graphs that share an x axis by design (stacked panels) still move together in x.
 5. Analysis: Delete on the file list; Remove carries through the app.
+
+### Figures with two y axes from a settings sheet, 5.59.14
+
+Tested in `tests/test_twin_axes.py` (48 checks, new; a generated workbook) and the existing `tests/test_peak_labels.py`, `test_opstudio.py`, `test_figures_general.py`, `test_tga_module.py`, `test_edit_graph.py`, `test_templates_page.py`, `test_assistant.py`, `test_workbench_core.py`.
+
+1. `auto_recipe.settings_table(df)`: a sheet whose first column is 'Setting' and names at least a data sheet, a left and a right Y column; one panel per other column (a Note column is not a panel; its 'Legend text: …' and colour words are read). `text_table(df)`: Panel, text, Text X, Text Y [+ axis], arrow tip X / Y [+ axis], colour, style, align. `classify` gives 'settings' / 'texts'.
+2. `auto_recipe.fig_twin`: panels of type 'twin' (left / right series, xlim, ylim, y2lim, steps, titles, dashed line, texts with 'tip'); the workbook's own sentence '<words> lines are centred on Text X' centres the texts with those words; one x title under the last panel. `build` keeps `side_sheets` (settings and text sheets); `composed_recipe` returns 'settings', and `load_file` lists the figure first, then the data sheets' graphs, not the side sheets. `load_figtype` leaves such a workbook alone (a sheet named Labels made it a gallery template).
+3. `paper_figures._panel_twin`: twinx; colours by word (`colour`, red = #CC0000); `step_ticks` (multiples of the step, none more than half a step above the curve's highest point with `ticks_to_data`); `_step_format` (decimals of the step, true minus); texts converted to the units of the upper axes so the figure and Origin read one place; `show_labels` off draws none.
+4. `opstudio/origin.py`: `read_figure` reads the arrow of an annotation (start where it leaves the text, tip at its point, in the layer's units); `_build` sends `draw -n ops_arrow_<layer>_<n> -l {x0,y0,x1,y1}` with colour, width and `arrowEndShape=1`, all optional commands. **Not run against Origin** here; the commands are checked on the recording driver.
 
 ### Zoom area: resize by the edges, 5.59.13
 

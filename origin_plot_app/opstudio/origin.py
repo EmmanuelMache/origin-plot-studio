@@ -19,6 +19,7 @@ from matplotlib.patches import Rectangle
 from matplotlib.container import BarContainer
 from matplotlib.collections import PathCollection, PolyCollection, QuadMesh, LineCollection
 from matplotlib.image import AxesImage
+from matplotlib.text import Annotation
 
 MARKERS = {"o": 2, "s": 1, "^": 3, "v": 4, "D": 5, "d": 5, "+": 6, "x": 7, "*": 8, "P": 6, "X": 7, "<": 3, ">": 3, "p": 5, "h": 2, ".": 2, "|": 10, "_": 9}   # Origin symbol shapes
 DASHES = {"-": 0, "--": 1, ":": 2, "-.": 3}
@@ -129,7 +130,7 @@ def read_figure(fig):
         p = Bbox(inv.transform(ax.get_window_extent().get_points())); x0, x1 = ax.get_xlim(); y0, y1 = ax.get_ylim()      # where the panel really is on the page (insets too)
         L = {"left": p.x0 * 100, "top": (1 - p.y1) * 100, "width": p.width * 100, "height": p.height * 100, "x": (x0, x1), "y": (y0, y1),
              "xlog": ax.get_xscale() == "log", "ylog": ax.get_yscale() == "log", "xlabel": ax.get_xlabel(), "ylabel": ax.get_ylabel(),
-             "title": ax.get_title(loc="left") or ax.get_title(), "title_bold": True, "curves": [], "bars": [], "zones": [], "texts": [], "vlines": [], "legend": None,
+             "title": ax.get_title(loc="left") or ax.get_title(), "title_bold": True, "curves": [], "bars": [], "zones": [], "texts": [], "vlines": [], "arrows": [], "legend": None,
              "xticklabels": any(t.get_visible() and t.get_text() for t in ax.get_xticklabels()), "yticklabels": any(t.get_visible() and t.get_text() for t in ax.get_yticklabels()),
              "tick_pt": (ax.get_xticklabels()[0].get_fontsize() if ax.get_xticklabels() else 8), "label_pt": ax.xaxis.label.get_fontsize(), "title_pt": ax.title.get_fontsize(),
              "axis_pt": ax.spines["left"].get_linewidth() if "left" in ax.spines else 0.8, "frame": all(ax.spines[s].get_visible() for s in ("top", "right") if s in ax.spines),
@@ -217,6 +218,13 @@ def read_figure(fig):
                 except Exception: continue
             L["texts"].append({"text": s, "x": float(x), "y": float(y), "pt": float(t.get_fontsize()), "colour": _rgb(t.get_color()), "bold": str(t.get_fontweight()) in ("bold", "700", "heavy"),
                                "rotate": float(t.get_rotation()), "ha": t.get_ha(), "va": t.get_va()})
+            ap = getattr(t, "arrow_patch", None) if isinstance(t, Annotation) else None
+            if ap is not None and ap.get_visible():                               # the arrow of a text: from where it leaves the text to the point it shows
+                try:
+                    v_ = ap.get_transform().transform(ap.get_path().vertices); r_ = fig.canvas.get_renderer(); tip = t._get_xy_transform(r_, t.xycoords).transform(t.xy); inv_ = ax.transData.inverted()
+                    (ax0, ay0), (ax1, ay1) = inv_.transform(v_[0]), inv_.transform(tip)
+                    L["arrows"].append({"x0": float(ax0), "y0": float(ay0), "x1": float(ax1), "y1": float(ay1), "colour": _rgb(ap.get_edgecolor()), "width": float(ap.get_linewidth())})
+                except Exception: note("an arrow of a text is not sent: draw it in Origin with the Arrow tool")
         lg = ax.get_legend()
         if lg is not None and lg.get_visible():
             bb = lg.get_window_extent().transformed(ax.transAxes.inverted())
@@ -375,6 +383,10 @@ def _build(driver, fig, name):
         if L["title"].strip():                                                 # panel label + title: above the top-left corner (or the middle) of the frame
             left = L.get("title_left", True); tx = x0 if left else place(L, (L["left"] + L["width"] / 2) / 100.0, 0.5)[0]
             _text(d, L["title"], tx, up(y1, 0.03), L["title_pt"] * k, (0, 0, 0), L.get("title_bold", True), ha="left" if left else "center", va="bottom", up=up, pt_true=L["title_pt"])
+        for j_, ar_ in enumerate(L.get("arrows") or []):                        # arrows of texts: a line object with an arrow head, in the units of the layer (optional: the text is there without it)
+            nm_ = f"ops_arrow_{i}_{j_ + 1}"; c_ = ar_["colour"]
+            soft(f"draw -n {nm_} -l {{{ar_['x0']:.8g},{ar_['y0']:.8g},{ar_['x1']:.8g},{ar_['y1']:.8g}}};")
+            soft(f"{nm_}.color=color({c_[0]},{c_[1]},{c_[2]});"); soft(f"{nm_}.linewidth={max(0.5, ar_['width'] * k):.3g};"); soft(f"{nm_}.arrowEndShape=1;")
         for t in L["texts"]:
             _text(d, t["text"], t["x"], t["y"], t["pt"] * k, t["colour"], t["bold"], rotate=t["rotate"], ha=t["ha"] if t["ha"] in ("left", "center", "right") else "left",
                   va="top" if t["va"] == "top" else "bottom" if t["va"] in ("bottom", "baseline") else "center", up=up, pt_true=t["pt"])

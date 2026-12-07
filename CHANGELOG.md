@@ -2,6 +2,16 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.14
+
+* **New: TG–DTG figures (two y axes per panel) drawn from a workbook that describes them.** A workbook with a **plot settings** sheet (one column per panel: data sheet, X column, left and right Y column, axis titles, ranges, tick steps, a dashed line at an x, line width) and a **labels** sheet (panel, text, where it stands, where its arrow points, in the units of the axis it names, colour, bold) now gives one stacked figure, listed first in Workspace, followed by the graph of each data sheet:
+  * the left curve black on the left axis, the right curve red on a red right axis (numbers and title), the legend in the panel, the dashed line, the panel title "(a) …" above;
+  * every text with its arrow where the workbook says; texts the workbook says are centred stand centred on their X;
+  * tick numbers only where the curves are (the room left above them for the texts has none);
+  * **Peak labels** on/off works for these texts too - for one panel or all;
+  * Draw in Origin sends the same: a linked right axis, the texts at their places and now the **arrows** of texts as Origin arrow lines.
+* Before, such a workbook gave one graph per data sheet and a meaningless graph of the settings sheet.
+
 ## 5.59.13
 
 * **Zoom area: make the shaded band wider or shorter.** Drag one of its **edges**: the band grows or shrinks on that side and the zoomed part follows (an edge pulled onto the other leaves a narrow band, never none). Inside the band you still move it, elsewhere you draw a new one. The pointer shows what a drag will do: a double arrow on an edge, a hand inside, a cross elsewhere.

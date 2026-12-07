@@ -46,7 +46,7 @@ def apply_style():
                                 "axes.unicode_minus": True, "savefig.facecolor": "white", "figure.facecolor": "white", "lines.solid_capstyle": "round", "lines.solid_joinstyle": "round",
                                 "text.color": "black", "axes.labelcolor": "black", "xtick.color": "black", "ytick.color": "black", "axes.edgecolor": "black"})
 NAVY = (0, 0, 139)
-VERSION = "5.59.13"
+VERSION = "5.59.14"
 PROVENANCE_VERSION = "v5.15.0"          # the version written into the provenance file of every figure
 
 class Cancelled(Exception):
@@ -2756,6 +2756,11 @@ def load_figtype(path):
     the fitting gallery type is only offered under Suggestions (so the graphs of existing files do not change)."""
     GALLERY_FIT.pop(path, None)
     if TG is None or not str(path).lower().endswith((".xlsx", ".xlsm", ".csv")): return None
+    if str(path).lower().endswith((".xlsx", ".xlsm")):
+        try:                                                 # a workbook that describes its own figure in a sheet of plot settings is drawn as that sheet says (load_composed)
+            import auto_recipe as ar_
+            if any(ar_.settings_table(df) for df in ar_.load(path).values()): return None
+        except Exception: pass
     try:
         book = TG.read_book(path); tid, why = TG.recognise(book)
     except Exception: return None
@@ -2792,10 +2797,10 @@ def composed_recipe(path):
     except Exception: return None
     side = sum(1 for k in kinds.values() if k in ("labels", "ticks", "zoom", "stack"))
     data = sum(1 for k in kinds.values() if k in ("pattern", "fit", "stack", "spectra", "xy", "category"))
-    if not ("plan" in kinds.values() or (side >= 1 and data >= 2)): return None
+    if not ("plan" in kinds.values() or "settings" in kinds.values() or (side >= 1 and data >= 2)): return None
     try:
         rec, report = ar.build(sheets, os.path.splitext(os.path.basename(path))[0])
-        why = "plan" if "plan" in kinds.values() else "sheets"
+        why = "plan" if "plan" in kinds.values() else "settings" if rec.get("side_sheets") else "sheets"
         return (rec, "made from the figure plan of the workbook" if why == "plan" else "made from the sheets of the workbook", report, why) if rec.get("figures") else None
     except Exception: return None
 
@@ -2820,7 +2825,7 @@ def load_composed(path):
         it = Item(path, d, []); it.auto = nm; it.nfile = 1; it.paper_name = re.sub(r"[^A-Za-z0-9_-]+", "_", nm).strip("_")
         items.append(it)
     lines = [f"  a workbook of figures: {len(items)} figure(s), recipe {how}"] + ["    " + r for r in report if not r.split(": ")[-1] in ("guide", "key", "other")]
-    LAST_COMPOSED[path] = {"why": why, "used": recipe_sheets(rec)}
+    LAST_COMPOSED[path] = {"why": why, "used": recipe_sheets(rec), "side": set(rec.get("side_sheets") or [])}
     return items, lines
 
 
@@ -3208,6 +3213,9 @@ def load_file(path):
     if COMPOSED_MODE == "figures": return figs, flines + ["  the graphs of the single sheets are not listed (Draw ▸ Workbooks of figures)"]
     if COMPOSED_MODE == "both": return figs + list(items), flines + lines
     # the app decides:
+    if info.get("why") == "settings":                  # a figure the workbook describes in a sheet of plot settings: the figure first, then the graph of each data sheet (not of the settings and text sheets)
+        rest = [i_ for i_ in items if str(i_.name) not in info.get("side", set())]
+        return figs + rest, flines + ["  the figure its plot settings describe is listed first, then the graph of each of its data sheets"] + lines
     if info.get("why") in ("recipe", "plan"):          # made for figures (your recipe, or a figure plan): the figures, and every sheet no figure uses
         rest = [i_ for i_ in items if str(i_.name) not in info.get("used", set())]
         note = f"  {len(items) - len(rest)} sheet(s) are drawn inside the figures, so they are not listed again on their own; {len(rest)} other sheet graph(s) are listed after the figures"

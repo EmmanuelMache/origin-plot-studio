@@ -1,4 +1,5 @@
 # One line per version, newest first. The first line is shown when the app offers an update.
+5.59.14  New: TG-DTG figures with two y axes per panel, drawn from a workbook that describes them in a 'Plot settings' and a 'Labels' sheet - ranges, ticks, dashed line, texts and arrows as the sheets say; Peak labels on/off for the texts; arrows now also sent to Origin.
 5.59.13  Zoom area: drag an edge of the grey band to make it wider or shorter (the zoomed part follows); inside it moves it; the pointer shows which.
 5.59.12  New: 'Zoom area' (beside Zoom / Pan / Select range, key A) - drag across a graph to choose the shaded zoomed part, or drag the grey band to move it; in a workbook figure the panel you drag in, or every panel with 'All panels'. Fixed: '27-37' typed in a zoom box was read as 27 and -37.
 5.59.11  Clearer lines: black instead of grey (differences, zero lines, label leaders, notes, guide lines) and a little heavier, easy to see but not too bold. Curve (pt), Axis (pt), Line colour and Text colour of Graph settings now also apply to the figures of a workbook.

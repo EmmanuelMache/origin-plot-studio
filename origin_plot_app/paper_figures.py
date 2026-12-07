@@ -381,6 +381,124 @@ def _panel_xy(fig, ax, book, p, recipe, st, drawn):
     _letter(ax, p, st)
 
 
+NAMED_COLOURS = {"red": "#CC0000", "grey": "#808080", "gray": "#808080", "black": "#000000", "blue": "#0072B2", "green": "#009E73",
+                 "orange": "#E69F00", "purple": "#CC79A7"}        # the words a settings or label sheet uses for a colour (red: the red of the fits)
+
+
+def colour(v, default="#000000"):
+    """A colour written in a sheet ('red', 'grey', '#C00000') as #rrggbb; 'default' when it is empty or not a colour."""
+    s = str(v if v is not None else "").strip().lower()
+    if not s or s == "nan": return default
+    if re.fullmatch(r"#[0-9a-f]{6}", s): return s
+    if s in NAMED_COLOURS: return NAMED_COLOURS[s]
+    try:
+        from matplotlib.colors import to_hex
+        return to_hex(s)
+    except Exception: return default
+
+
+def step_ticks(lo, hi, step, top=None):
+    """The multiples of 'step' between lo and hi; with 'top' (the highest point of the curves), none above it: the room
+    left above the curves for the texts carries no numbers."""
+    import math as _m
+    try: lo, hi, step = float(lo), float(hi), abs(float(step))
+    except Exception: return None
+    if not step > 0 or not hi > lo or (hi - lo) / step > 200: return None
+    if top is not None: hi = min(hi, float(top) + 0.45 * step)          # a tick less than half a step above the highest point still counts (0 over a curve that stays just below it)
+    out = []; k = _m.ceil(lo / step - 1e-9)
+    while k * step <= hi + 1e-9 * step and len(out) < 201:
+        out.append(round(k * step, 12)); k += 1
+    return out
+
+
+def _step_format(step):
+    """Tick numbers with as many decimals as the step has (0.0005 -> 0.0010), and a true minus sign."""
+    from matplotlib.ticker import FuncFormatter
+    s = f"{abs(float(step)):.10f}".rstrip("0"); d = len(s.split(".")[1]) if "." in s else 0
+    def fmt(v, _pos=None):
+        if abs(v) < abs(float(step)) * 1e-6: v = 0.0
+        return f"{v:.{d}f}".replace("-", "−")
+    return FuncFormatter(fmt)
+
+
+def _panel_twin(fig, ax, book, p, recipe, st, drawn):
+    """One panel with two y axes: a curve on the left axis and one on the right axis (in its own colour: axis, numbers and
+    title), against the same x - e.g. TG (mass) on the left and DTG on the right. Ranges, tick steps, a dashed line at a
+    given x, the legend in the panel and the texts (with or without an arrow, each placed in the units of the axis its row
+    names) all come from the workbook. Peak labels off: the texts are not drawn."""
+    import numpy as np
+    from matplotlib.ticker import FixedLocator, MultipleLocator
+    from matplotlib.lines import Line2D
+    L = p.get("left") or {}; R = p.get("right") or {}; fs_t = st["tick_label"]; bold = "bold"
+    ax2 = ax.twinx() if R else None
+    for a in [ax] + ([ax2] if ax2 is not None else []):
+        for s in a.spines.values(): s.set_linewidth(st["axis_lw"])
+        a.grid(False)
+    ax.set_facecolor("white")
+    ax.tick_params(direction="out", top=False, right=False, width=st["axis_lw"], length=4, labelsize=fs_t)
+    curves = {}; handles = []
+    for side, s, a in (("left", L, ax), ("right", R, ax2)):
+        if not s or a is None: continue
+        try: x, y, cy = book.xy(s["sheet"], s.get("x", 0), s["y"])
+        except Missing as e: book.note(f"{p.get('_fig', '')} {p.get('letter', '')}: {e}"); continue
+        if len(x) == 0: book.note(f"{p.get('_fig', '')} {p.get('letter', '')}: column '{s['y']}' of '{s['sheet']}' has no numbers"); continue
+        c = colour(s.get("color"), "#000000" if side == "left" else "#CC0000"); lw = float(s.get("lw", 1.5))
+        a.plot(x, y, color=c, lw=lw, ls=s.get("ls", "-"), zorder=3, solid_capstyle="round")
+        curves[side] = (np.asarray(x, float), np.asarray(y, float))
+        lab = s.get("label") or str(cy)
+        handles.append(Line2D([], [], color=c, lw=lw, label=lab)); drawn.append({"label": lab, "color": c, "kind": "line", "ls": "-", "lw": lw})
+    if p.get("xlim"): ax.set_xlim(*p["xlim"])
+    x0, x1 = sorted(ax.get_xlim())
+    def _top(side):
+        if side not in curves: return None
+        cx, cy = curves[side]; m = (cx >= x0) & (cx <= x1)
+        return float(np.nanmax(cy[m])) if m.any() else None
+    if p.get("xstep"):
+        ax.xaxis.set_major_locator(MultipleLocator(float(p["xstep"]))); ax.xaxis.set_major_formatter(_step_format(p["xstep"]))
+    for side, a, lim, stp in (("left", ax, p.get("ylim"), p.get("ystep")), ("right", ax2, p.get("y2lim"), p.get("y2step"))):
+        if a is None: continue
+        if lim: a.set_ylim(*lim)
+        if stp:
+            lo, hi = sorted(a.get_ylim()); tk = step_ticks(lo, hi, stp, _top(side) if p.get("ticks_to_data") else None)
+            if tk: a.yaxis.set_major_locator(FixedLocator(tk)); a.yaxis.set_major_formatter(_step_format(stp))
+    rc = colour(R.get("color"), "#CC0000") if R else None
+    if ax2 is not None:
+        ax2.tick_params(direction="out", left=False, right=True, top=False, width=st["axis_lw"], length=4, labelsize=fs_t, colors=rc)
+        ax2.spines["right"].set_color(rc); ax.spines["right"].set_visible(False)
+        for sp_ in ("left", "top", "bottom"): ax2.spines[sp_].set_visible(False)
+        if p.get("y2title"): ax2.set_ylabel(p["y2title"], fontsize=st["axis_title"], color=rc, fontweight=bold)
+    if p.get("ytitle"): ax.set_ylabel(p["ytitle"], fontsize=st["axis_title"], fontweight=bold)
+    if p.get("xtitle"): ax.set_xlabel(p["xtitle"], fontsize=st["axis_title"], fontweight=bold)
+    for a in [ax] + ([ax2] if ax2 is not None else []):
+        for t in a.get_xticklabels() + a.get_yticklabels(): t.set_fontweight(bold)
+    for v in p.get("vlines") or []:
+        try: ax.axvline(float(v["x"]), color=colour(v.get("color"), "#808080"), ls=v.get("ls", "--"), lw=float(v.get("lw", 1.2)), zorder=1)
+        except Exception: pass
+    top_ax = ax2 if ax2 is not None else ax
+    if handles:
+        top_ax.legend(handles=handles, loc=p.get("legend_loc", "lower left"), frameon=False, fontsize=st["legend"], handlelength=2.4, borderaxespad=0.6)
+    lab = p.get("labels") if isinstance(p.get("labels"), dict) else {}
+    if p.get("show_labels", True):
+        (l0, l1), (r0, r1) = ax.get_ylim(), (ax2.get_ylim() if ax2 is not None else ax.get_ylim())
+        def on_top(side, y):                                 # a height in the units of its axis -> in the units of the axes the texts stand on (the upper one): one place, also for Origin
+            y = float(y)
+            if ax2 is None or side == "right" or l1 == l0: return y
+            return r0 + (y - l0) / (l1 - l0) * (r1 - r0)
+        for t in lab.get("texts") or []:
+            try:
+                kw = dict(fontsize=t.get("size", st["label_size"]), color=colour(t.get("color"), "#000000"), ha=t.get("ha", "left"), va="center",
+                          fontweight="bold" if t.get("bold") else "normal", linespacing=1.15, zorder=12, annotation_clip=False)
+                xy_t = (float(t["x"]), on_top(t.get("axis", "left"), t["y"]))
+                if t.get("tip") is not None:
+                    tip = (float(t["tip"][0]), on_top(t.get("tip_axis", "left"), t["tip"][1]))
+                    top_ax.annotate(t["text"], xy=tip, xytext=xy_t, arrowprops=dict(arrowstyle="->", color=kw["color"], lw=1.1, shrinkA=3, shrinkB=0), **kw)
+                else:
+                    top_ax.annotate(t["text"], xy=xy_t, **kw)
+            except Exception as e: book.note(f"{p.get('_fig', '')} {p.get('letter', '')}: a text was not drawn ({str(e)[:60]})")
+    t_ = " ".join(str(v) for v in (p.get("letter"), p.get("title")) if v)
+    if t_: ax.set_title(t_, fontsize=st.get("title", st["axis_title"] + 1.5), loc="center", fontweight=bold, pad=5)
+
+
 def _xy_zoom(ax, p, st):
     """The zoomed part of a pattern panel: the same curves between zoom_xlim, in an inset at the top right, with the
     caption the fit panels have. Returns (inset, caption) or (None, None) when no curve reaches into the range."""
@@ -712,7 +830,7 @@ def draw_figure(f, book, recipe):
                 if kind == "rietveld":
                     _block_rietveld(fig, gs[r, c], book, p, recipe, st, drawn); continue       # tags its own axes (a1/a2/a3) with the panel key
                 ax = fig.add_subplot(gs[r, c], sharex=first if (lay.get("sharex") and first is not None) else None); first = first or ax
-                (_panel_bars if kind == "bars" else _panel_xy)(fig, ax, book, p, recipe, st, drawn)
+                (_panel_bars if kind == "bars" else _panel_twin if kind == "twin" else _panel_xy)(fig, ax, book, p, recipe, st, drawn)
                 ax._pf_panel_key = key
                 if not hasattr(fig, "_pf_cells"): fig._pf_cells = []
                 fig._pf_cells.append((ax, (r, c)))

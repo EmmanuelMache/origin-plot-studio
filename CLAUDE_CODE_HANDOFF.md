@@ -4,7 +4,7 @@ Read this file first. It says what exists in the code now, not what is intended.
 
 ## 1. Summary
 
-* App version: **5.59.13** (branch `upgrade-v2`; `main` is the published branch the updater reads).
+* App version: **5.59.14** (branch `upgrade-v2`; `main` is the published branch the updater reads).
 * Built and run on: Linux container, Python 3.12, PySide6 (offscreen), matplotlib, pandas, numpy, scipy, openpyxl.
   **Origin not available. Windows not available.**
 * This round: publishing hygiene (no user data in the repository, private folder, privacy check before every commit);
@@ -69,6 +69,8 @@ A table with a column of words in every row is read by the Workspace loader as a
 `office_export.send_live(kind, files)` (pywin32: `GetActiveObject` / `Dispatch` of `PowerPoint.Application` / `Word.Application`), tried first on Windows by `send_to_office`, file route on any exception; tests replace `office_export._office` with stand-ins and set `w._office_live`.
 Workspace: `main_axes()`, `spans` (one SpanSelector per graph), `on_span(a, b, ax)` sets `sel_panel`, `curves(it)` reads that panel, `reset_axes()` returns 'one' / 'all' using `_home_limits` and `_last_ax` (set by `_note_graph` in `workspace_actions.install`).
 Analysis: `remove_files` uses `Workbench.deselect_inputs`; Delete shortcut on `TemplatePage.files`.
+
+5.59.14: figures with two y axes described by a workbook (`auto_recipe.settings_table` / `text_table` / `fig_twin`, panel type `twin` drawn by `paper_figures._panel_twin`); `opstudio/origin.read_figure` reads the arrows of texts (`L['arrows']`), `_build` sends them as `draw -l` lines with an arrow head (optional commands); `load_figtype` leaves a workbook with a plot-settings sheet to `load_composed`.
 
 5.59.13: Zoom area resizes by the edges (`_za_how`: left / right / move / new; pointer shapes).
 

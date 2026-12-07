@@ -139,6 +139,8 @@ def classify(name, df):
     cols = [str(c) for c in df.columns]; n = norm(" ".join(cols))
     if df.empty or len(cols) < 2: return "guide"
     if any(norm(c) == "figure" or norm(c).startswith("figure") for c in cols) and any("sheet" in norm(c) for c in cols): return "plan"
+    if settings_table(df): return "settings"
+    if text_table(df): return "texts"
     num = numeric_cols(df)
     if SD.is_label_table(df): return "labels"
     if SD.is_tick_table(df): return "ticks"
@@ -158,6 +160,147 @@ def classify(name, df):
     if tc and cols.index(tc[0]) == 0 and len(num) >= 1 and len(df) <= 60: return "category"
     if len(num) >= 2: return "xy"
     return "other"
+
+
+# ============================================================================================ two y axes, from a settings sheet
+# A workbook may describe its figure itself: a sheet of plot settings (one row per setting - data sheet, x column, left and
+# right y column, titles, ranges, tick steps, a dashed line - and one column per panel) and a sheet of texts (panel, text,
+# where it goes and where its arrow points, in the units of the axis the row names). The figure is drawn as it says.
+COLOUR_WORDS = r"(black|red|grey|gray|blue|green|orange|purple)"
+SETTING_ROWS = {"datasheet": "sheet", "sheet": "sheet", "xcolumn": "x", "leftycolumn": "left", "ycolumn": "left", "y1column": "left",
+                "rightycolumn": "right", "y2column": "right", "xaxistitle": "xtitle", "leftyaxistitle": "ytitle", "yaxistitle": "ytitle",
+                "rightyaxistitle": "y2title", "y2axistitle": "y2title", "xmin": "xmin", "xmax": "xmax", "xmajortickstep": "xstep", "xtickstep": "xstep",
+                "leftymin": "ymin", "leftymax": "ymax", "leftymajortickstep": "ystep", "leftytickstep": "ystep", "rightymin": "y2min", "rightymax": "y2max",
+                "rightymajortickstep": "y2step", "rightytickstep": "y2step", "linewidth": "lw", "verticaldashedlineatx": "vline", "verticallineatx": "vline"}
+
+
+def _setting_key(label):
+    return norm(re.sub(r"\(.*?\)", "", str(label)))          # 'Left Y column (black line)' -> 'leftycolumn'
+
+
+def settings_table(df):
+    """[(panel heading, {setting: value}, {setting: (row label, note)})] when 'df' is a sheet of plot settings for panels
+    with a left and a right y axis; else None."""
+    cols = [str(c) for c in df.columns]
+    if len(cols) < 2 or not re.search(r"setting|parameter", cols[0], re.I): return None
+    keys = {}
+    for i, v in enumerate(df.iloc[:, 0].tolist()):
+        k = SETTING_ROWS.get(_setting_key(v))
+        if k and k not in keys: keys[k] = i
+    if not ("sheet" in keys and "left" in keys and "right" in keys): return None
+    note_col = next((c for c in df.columns[1:] if re.match(r"\s*(note|notes|comment|comments|remark)s?\s*$", str(c), re.I)), None)
+    out = []
+    for c in df.columns[1:]:
+        if c == note_col or str(c).startswith("Unnamed"): continue
+        vals = {}; how = {}
+        for k, i in keys.items():
+            v = df.iloc[i][c]
+            if v is None or (isinstance(v, float) and v != v) or str(v).strip() == "": continue
+            vals[k] = v.strip() if isinstance(v, str) else v
+            how[k] = (str(df.iloc[i, 0]), str(df.iloc[i][note_col]) if note_col is not None and str(df.iloc[i][note_col]) not in ("nan", "None") else "")
+        if vals.get("sheet") and vals.get("left"): out.append((str(c).strip(), vals, how))
+    return out or None
+
+
+def text_table(df):
+    """{column role: column} when 'df' is a sheet of texts for panels (Panel, text, Text X, Text Y [, its axis], arrow
+    tip X / Y [, its axis], colour, style, align); else None."""
+    cols = [str(c) for c in df.columns]; nc = {c: norm(re.sub(r"\(.*?\)", "", c)) for c in cols}
+    pick = lambda *want, avoid=(): next((c for c in cols if nc[c] in want and not any(a in nc[c] for a in avoid)), None)
+    r = {"panel": pick("panel"), "text": pick("labeltext", "text", "label"), "x": pick("textx"), "y": pick("texty"), "yaxis": pick("textyaxis", "textaxis"),
+         "tipx": pick("arrowtipx", "tipx", "arrowx"), "tipy": pick("arrowtipy", "tipy", "arrowy"), "tipaxis": pick("arrowtipaxis", "tipaxis", "arrowaxis"),
+         "colour": pick("colour", "color"), "style": pick("style", "fontstyle"), "align": pick("align", "alignment", "ha")}
+    return r if all(r[k] for k in ("panel", "text", "x", "y")) else None
+
+
+def _centred_words(df):
+    """The workbook's own sentence 'X lines are centred on Text X' (in a heading or a cell of the text sheet): the words X."""
+    cells = [str(c) for c in df.columns] + [str(v) for v in df.astype(str).to_numpy().ravel().tolist()]
+    out = []
+    for t in cells:
+        for m in re.finditer(r"([\w][\w\s-]*?)\s+(?:lines?|labels?|texts?)\s+(?:is|are)\s+cent(?:red|ered)", t, re.I):
+            w = norm(m.group(1).split(";")[-1])
+            if w: out.append(w)
+    return out
+
+
+def _float(v):
+    try:
+        f = float(str(v).replace(",", ".").replace("−", "-")) if v is not None else None
+        return f if f is not None and f == f else None
+    except Exception: return None
+
+
+def fig_twin(sheets, settings_name, kinds=None):
+    """The figure a sheet of plot settings describes: one panel per column, each with its left and right y curve, the
+    ranges and tick steps it gives, its dashed line and the texts of the text sheet for that panel. None when no panel can
+    be drawn. Returns (figure, sheets used)."""
+    tab = settings_table(sheets[settings_name])
+    if not tab: return None, set()
+    names = {norm(s): s for s in sheets}
+    tsheet = next((s for s, df in sheets.items() if s != settings_name and text_table(df)), None)
+    trows = []; centred = []
+    if tsheet:
+        tdf = sheets[tsheet]; tc = text_table(tdf); centred = _centred_words(tdf)
+        for _, r in tdf.iterrows():
+            if str(r[tc["text"]]).strip() in ("", "nan", "None") or _float(r[tc["x"]]) is None or _float(r[tc["y"]]) is None: continue
+            trows.append({k: (r[c] if c else None) for k, c in tc.items()})
+    panels = []; used = {settings_name} | ({tsheet} if tsheet else set()); n = len(tab)
+    for i, (head, v, how) in enumerate(tab):
+        sh = names.get(norm(v["sheet"]))
+        if sh is None: continue
+        used.add(sh)
+        m = re.match(r"^\s*(\(\w+\))\s*(.*)$", head); letter, title = (m.group(1), m.group(2)) if m else (None, head)
+        def side(k, default_colour):
+            label, note = how.get(k, ("", ""))
+            c_ = re.search(r"\b" + COLOUR_WORDS + r"\b", label, re.I) or re.search(r"\b" + COLOUR_WORDS + r"\b(?=[^.;]*\b(?:axis|line|curve)\b)", note, re.I)
+            leg = re.search(r"legend\s*text\s*:\s*([^;\n]+)", note, re.I)
+            s_ = {"sheet": sh, "x": str(v.get("x", 0)), "y": str(v[k]), "color": c_.group(1).lower() if c_ else default_colour}
+            if leg: s_["label"] = leg.group(1).strip()
+            if _float(v.get("lw")): s_["lw"] = _float(v["lw"])
+            return s_
+        p = {"cell": [i, 0], "type": "twin", "letter": letter, "title": title, "left": side("left", "black"), "ticks_to_data": True}
+        if v.get("right"): p["right"] = side("right", "red")
+        for a, b, k in (("xmin", "xmax", "xlim"), ("ymin", "ymax", "ylim"), ("y2min", "y2max", "y2lim")):
+            if _float(v.get(a)) is not None and _float(v.get(b)) is not None: p[k] = [_float(v[a]), _float(v[b])]
+        for k in ("xstep", "ystep", "y2step"):
+            if _float(v.get(k)): p[k] = _float(v[k])
+        for k in ("ytitle", "y2title"):
+            if v.get(k): p[k] = str(v[k])
+        if v.get("xtitle"): p["xtitle"] = str(v["xtitle"])
+        if _float(v.get("vline")) is not None:
+            label, note = how.get("vline", ("", "")); c_ = re.search(r"\b" + COLOUR_WORDS + r"\b", label + " " + note, re.I)
+            p["vlines"] = [{"x": _float(v["vline"]), "color": c_.group(1).lower() if c_ else "grey", "ls": "--" if re.search(r"dash", label + note, re.I) else "-"}]
+        texts = []
+        for r in trows:
+            pv = norm(r["panel"])
+            if not (pv == norm(head) or (letter and pv == norm(letter)) or (title and pv == norm(title))): continue
+            def axis_of(val):
+                a = norm(val)
+                if not a or a == "nan": return "left"
+                if a in ("right", "y2", "righty") or (v.get("right") and a == norm(v["right"])): return "right"
+                return "left"
+            t = {"text": str(r["text"]).replace("\\n", "\n"), "x": _float(r["x"]), "y": _float(r["y"]), "axis": axis_of(r.get("yaxis"))}
+            if _float(r.get("tipx")) is not None and _float(r.get("tipy")) is not None:
+                t["tip"] = [_float(r["tipx"]), _float(r["tipy"])]; t["tip_axis"] = axis_of(r.get("tipaxis"))
+            if r.get("colour") is not None and str(r["colour"]) not in ("nan", "None", ""): t["color"] = str(r["colour"]).strip().lower()
+            if r.get("style") is not None and "bold" in str(r["style"]).lower(): t["bold"] = True
+            al = norm(r.get("align")) if r.get("align") is not None else ""
+            if al in ("center", "centre", "centred", "centered", "middle"): t["ha"] = "center"
+            elif al == "right": t["ha"] = "right"
+            elif any(w and w in norm(t["text"]) for w in centred): t["ha"] = "center"
+            texts.append(t)
+        if texts: p["labels"] = {"texts": texts, "sheet_texts": tsheet}
+        panels.append(p)
+    if not panels: return None, set()
+    if len({p.get("xtitle") for p in panels}) == 1:          # one x title for the stack: under the lowest panel only
+        for p in panels[:-1]: p.pop("xtitle", None)
+    l0, r0 = panels[0]["left"]["y"], (panels[0].get("right") or {}).get("y")
+    k = len(panels)
+    f = {"name": f"{l0}-{r0} figure" if r0 else f"{l0} figure", "file": f"{l0}_{r0}_figure" if r0 else f"{l0}_figure", "width_mm": 165, "height_mm": 68 * k + 14,
+         "layout": {"rows": [1] * k, "cols": [1], "hspace": 0.45, "left_mm": 24, "right_mm": 28, "top_mm": 9, "bottom_mm": 15},
+         "style": {"axis_title": 11.0, "tick_label": 9.5, "label_size": 9.0, "legend": 9.0, "title": 12.5, "axis_lw": 1.6}, "panels": panels}
+    return f, used
 
 
 def x_kind(df):
@@ -535,7 +678,12 @@ def build(path_or_sheets, name_hint=""):
             try: rwp.update(SD.rwp_of(sheets[s]))
             except Exception: pass
     report = [f"{s}: {k}" for s, k in kinds.items()]
-    figures, used = [], set()
+    figures, used = [], set(); side_sheets = []
+    for s, k in kinds.items():                             # a sheet of plot settings: the figure it describes
+        if k == "settings":
+            f, u = fig_twin(sheets, s, kinds)
+            if f: figures.append(f); used.update(u); side_sheets += [x for x in u if kinds.get(x) in ("settings", "texts")]; report.append(f"plot settings '{s}' -> {f['name']} ({len(f['panels'])} panel(s))")
+            else: report.append(f"plot settings '{s}': no panel of it could be drawn (its data sheet is missing)")
     plan = next((s for s, k in kinds.items() if k == "plan"), None)
     if plan:
         for row in _plan_rows(sheets[plan]):
@@ -543,7 +691,7 @@ def build(path_or_sheets, name_hint=""):
             f = _from_plan(row, refs, sheets, kinds, labels, rwp, phases, meaning)
             if f: figures.append(f); used.update(refs); report.append(f"plan row '{row['figure']}' -> {f['name']} ({', '.join(refs)})")
             else: report.append(f"plan row '{row['figure']}': no sheet of it could be drawn")
-    else:
+    elif not figures:
         figures = _by_kind(sheets, kinds, labels, rwp, phases, meaning, used)
     have = {p["letter"] for p in phases}
     for ls in labels:                                      # codes whose only colour is the one of their labels (tick rows use it too)
@@ -551,6 +699,7 @@ def build(path_or_sheets, name_hint=""):
             if c and k not in have: phases.append({"letter": k, "name": meaning.get(k, k), "color": c, "also": []}); have.add(k)
     recipe = {"name": f"Figures from {name_hint or 'workbook'} (made automatically)", "made_by": "auto_recipe", "workbook_hint": [name_hint] if name_hint else [],
               "phases": phases, "figures": figures}
+    if side_sheets: recipe["side_sheets"] = sorted(set(side_sheets))          # sheets that only describe a figure (settings, texts): not graphs of their own
     left = [s for s, k in kinds.items() if s not in used and k in ("pattern", "fit", "stack", "spectra", "xy", "category")]
     if left and plan: report.append("data sheets the plan does not use: " + ", ".join(left))
     return recipe, report
