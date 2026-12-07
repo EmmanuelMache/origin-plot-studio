@@ -165,30 +165,37 @@ def reopen_if_closed(path, before, tasks=None, opener=None, sleep=None, wait=15)
     return False
 
 
+def _count_now():
+    try: return origin_count(_tasklist(False))
+    except Exception: return "not known"
+
+
 def _tasklist(titles=True):
     import subprocess
     return subprocess.run(["tasklist"] + (["/V"] if titles else []) + ["/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=30, creationflags=NOWINDOW).stdout
 
 
-def start_origin(log=None, wait=90, tasks=None, launch=None, exe=None, sleep=None, clock=None):
+def start_origin(log=None, wait=90, tasks=None, launch=None, exe=None, sleep=None, clock=None, note=None):
     """Origin that the automation (COM) starts is Origin under remote control: it closes by itself as soon as the drawing
     lets go of it, and you cannot close it yourself while the app holds it. So when Origin is not open yet, the app starts
     it as an ordinary program of its own (as if you had double-clicked it) and then draws into it: that Origin stays open
     when the drawing ends and when you close the app. Returns 'open' (Origin was already open), 'started', or None (not
     possible here: the automation starts Origin as before)."""
     import time
-    tasks = tasks or _tasklist; sleep = sleep or time.sleep; clock = clock or time.time
+    tasks = tasks or _tasklist; sleep = sleep or time.sleep; clock = clock or time.time; note = note or (lambda m: None)
     try: running, _t = origin_windows(tasks(False))        # quick: is Origin open at all
-    except Exception: return None
-    if running: return "open"
+    except Exception as e: note(f"the list of running programs could not be read ({e}): Origin is started through its automation"); return None
+    if running: note("Origin was already open: the app draws into it"); return "open"
     exe = exe if exe is not None else origin_exe()
-    if not exe: return None
+    if not exe: note("Origin's program was not found in the registry: Origin is started through its automation"); return None
+    note(f"Origin is not open: starting {exe} as an ordinary program")
     try:
         if launch is not None: launch(exe)
         else:
             import subprocess
             subprocess.Popen([exe], cwd=os.path.dirname(exe), close_fds=True, creationflags=OWN_PROGRAM)
     except Exception as e:
+        note(f"starting it failed: {e}")
         if log: log(f"   (Origin could not be started as a program of its own: {e}; it is started through its automation instead)")
         return None
     if log: log("Starting Origin (as an ordinary program: it stays open after the drawing) ...")
@@ -198,7 +205,9 @@ def start_origin(log=None, wait=90, tasks=None, launch=None, exe=None, sleep=Non
         try: running, titles = origin_windows(tasks(True))
         except Exception: continue
         if any("origin" in t.lower() for t in titles):
+            note(f"Origin's window is there after {clock() - t0:.0f} s: {titles[0][:80]}")
             sleep(3); return "started"                              # a moment more: Origin registers its automation after its window shows
+    note(f"no Origin window after {wait} s (running: {running}): the app attaches all the same")
     return "started"
 
 
@@ -227,13 +236,18 @@ class Driver:
         self.out, self.log, self.png, self.pdf = os.path.abspath(outdir), log, png, pdf
         self.st = style or Style()
         self.tmp = os.path.join(self.out, "data_for_origin"); os.makedirs(self.tmp, exist_ok=True)
+        self.session_file = os.path.join(self.tmp, "origin_session.txt")
+        if not dry:
+            try: open(self.session_file, "w", encoding="utf-8").write(f"Origin session of Origin Plot Studio {sp.VERSION}: what happened to Origin, step by step\n")
+            except Exception: pass
         if dry: self.org = MockOrigin()
         else:
             import pythoncom, win32com.client
             pythoncom.CoInitialize()
             self.lock = draw_lock()                              # Origin runs once per computer: two drawings at the same time would write into each other's workbooks
-            self.how = start_origin(log)                         # not open yet: started as a program of its own, so it does not close when the drawing ends
+            self.how = start_origin(log, note=self.sess)          # not open yet: started as a program of its own, so it does not close when the drawing ends
             self.org = win32com.client.Dispatch("Origin.ApplicationSI")
+            self.sess(f"attached to Origin ({self.how or 'started through its automation'}); Origin programs running: {_count_now()}")
             try: self.org.Visible = 1
             except Exception: pass
             if new_project:
@@ -244,6 +258,15 @@ class Driver:
         try: self.live = open(os.path.join(self.tmp, "origin_commands_log.txt"), "w", encoding="utf-8", buffering=1)      # written as the commands go out: if Origin closes, the last line shows where
         except Exception: self.live = None
         self.rec = None; self.bucket = "rest"; self.plan = {}; self.axplan = {}; self.repaired = 0; self.checks = []; self.dry = dry; self.fs = 1.0; self.jk = 1.0; self.final = None; self.nlabel = 0; self.failed = 0; self.used_names = set(); self.graphs = {}; self.trace = []; self.count = 0; self.verify = not dry; self.missing = 0; self.checked = False
+
+    def sess(self, line):
+        """One step of the Origin session, with the time, into data_for_origin/origin_session.txt (written at once: it is
+        there even when Origin or the app stops). Nothing in a dry run."""
+        if getattr(self, "dry", False) and not getattr(self, "session_test", False): return
+        try:
+            import time as _t
+            with open(self.session_file, "a", encoding="utf-8") as f_: f_.write(_t.strftime("%H:%M:%S  ") + str(line) + "\n")
+        except Exception: pass
 
     def count_plots(self, g, idx):
         """Number of curves in one layer of a finished graph, asked from Origin. None when Origin cannot be asked."""
@@ -262,7 +285,7 @@ class Driver:
     def _lost(self, cmd, e):
         """Origin is no longer there: said once, plainly, with the last command; nothing more is sent (each call would wait)."""
         if self.gone is None:
-            self.gone = cmd[:160]
+            self.gone = cmd[:160]; self.sess(f"ORIGIN WENT AWAY during the drawing, at the command: {cmd[:200]}   ({e})")
             self.log("!! Origin closed while the app was drawing (it was closed, or it stopped working). Last command sent: " + cmd[:110]
                      + f". Every command sent is in {os.path.join(self.tmp, 'origin_commands_log.txt')}. Open Origin yourself and draw again: the app then draws into that Origin.")
 
@@ -681,10 +704,21 @@ class Driver:
         if self.gone is not None:
             self.log("The Origin project could not be saved: Origin had closed. The app's own files (PNG, PDF) of the graphs are in " + self.out)
             self.release(); self.unlock(); return
-        try: self.org.Save(path); self.log("Origin project saved: " + path)
-        except Exception as e: self.log(f"Project not saved automatically ({e}). Use File > Save Project As in Origin.")
+        self.sess(f"drawing finished; Origin programs running: {_count_now() if not self.dry else '-'}")
+        try: r_ = self.org.Save(path)
+        except Exception as e: r_ = e
+        if not self.dry and not saved_project(path):            # Origin said nothing, or no file: Origin's own command, then a check that the file is there
+            self.sess(f"Save({path}) gave {r_!r} but no project file is there: trying Origin's command 'save'")
+            for c_ in (f'save "{path}";', f'save "{os.path.splitext(path)[0]}.opju";'):
+                try: self.org.Execute(c_)
+                except Exception as e: self.sess(f"   {c_} -> {e}")
+                if saved_project(path): break
+        got_ = saved_project(path) if not self.dry else path
+        if got_: self.log("Origin project saved: " + got_); self.sess("project saved: " + got_)
+        else:
+            self.log(f"!! The Origin project could not be saved ({r_}). Use File > Save Project As in Origin."); self.sess(f"PROJECT NOT SAVED ({r_})")
         if not keep_open:
-            self.closed_by_setting = True
+            self.closed_by_setting = True; self.sess("'Keep Origin open afterwards' is off: the app closes Origin (Exit)")
             self.log("Origin is closed now because 'Keep Origin open afterwards' is off (Settings > Files). Tick it to keep Origin open after drawing.")
             try: self.org.Exit()
             except Exception: pass
@@ -700,12 +734,16 @@ class Driver:
         """The safeguard: Origin was reported to close after drawing however it was held. If it closes within 15 s of
         the end of the drawing, the saved project is opened again in Origin (an ordinary Origin, which stays)."""
         proj = saved_project(path)
-        if not proj: return None
+        if not proj: self.sess("no project file: nothing to open again if Origin closes"); return None
         try: before = origin_count((tasks or _tasklist)(False))
-        except Exception: return None
+        except Exception as e: self.sess(f"the list of running programs could not be read ({e}): no watching"); return None
         if before < 1: before = 1                                   # Origin had already gone: open the project at once
         self.log("If Origin closes now, the app opens the saved project in Origin again: " + proj)
-        job = lambda: reopen_if_closed(proj, before, tasks=tasks, opener=opener, sleep=sleep)
+        self.sess(f"the app let go of Origin; Origin programs running: {before}; watching 15 s")
+        def job():
+            r = reopen_if_closed(proj, before, tasks=tasks, opener=opener, sleep=sleep)
+            self.sess(("Origin closed after the drawing: the project was opened again: " + proj) if r else "Origin was still running 15 s after the drawing (or could not be opened again)")
+            return r
         if start is not None: return start(job)
         import threading
         threading.Thread(target=job, daemon=True, name="reopen-origin").start(); return True
@@ -921,6 +959,7 @@ def run_items(items, outdir, log, style=None, dry=False, png=True, pdf=True, kee
     if drv.missing: msg += f" · {drv.missing} CURVES WERE NOT DRAWN by Origin (lines starting with !!)"
     if getattr(drv, "check_text", ""): msg += " · " + drv.check_text
     if drv.failed: msg += f" · {drv.failed} Origin commands were not accepted (lines in brackets above): look at those graphs in Origin"
+    if not getattr(drv, "dry", True): msg += " · what happened to Origin, step by step: data_for_origin/origin_session.txt"
     if getattr(drv, "closed_by_setting", False): msg += " · Origin was closed at the end because 'Keep Origin open afterwards' is off (Settings > Files)"
     if getattr(drv, "gone", None): msg += " · ORIGIN CLOSED during the drawing: the graphs after that point are not in Origin (the app's own PNG / PDF files are made all the same). Open Origin yourself and draw again"
     drv.result["text"] = msg; log("Result: " + msg + f"\nFiles are in: {drv.out}"); return drv

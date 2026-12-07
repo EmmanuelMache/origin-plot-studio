@@ -2,6 +2,11 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.18
+
+* **Origin closing after drawing (reported again with 5.59.17: Origin started by the app ends as the drawing ends, and was not opened again).** The project is now checked after saving: when Origin's save wrote no file, the app saves with Origin's own `save` command, and it says "saved" only when the file is there - the project it opens again if Origin closes.
+* **`data_for_origin\origin_session.txt`** (in the results folder): every step of the Origin session with the time - whether Origin was open, which program the app started and when its window came, attaching, a command at which Origin went away, the save, and what happened in the 15 s after. The result of a drawing names the file. If Origin still closes, this file says where.
+
 ## 5.59.17
 
 * **Origin still closed after drawing.** A safeguard that does not depend on why: when the drawing has ended and the project is saved, the app watches for 15 seconds; if Origin closes in that time, the app opens the saved project again in Origin, as if you had double-clicked it. That Origin is an ordinary one and stays open.

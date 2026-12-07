@@ -4,7 +4,7 @@ Read this file first. It says what exists in the code now, not what is intended.
 
 ## 1. Summary
 
-* App version: **5.59.17** (branch `upgrade-v2`; `main` is the published branch the updater reads).
+* App version: **5.59.18** (branch `upgrade-v2`; `main` is the published branch the updater reads).
 * Built and run on: Linux container, Python 3.12, PySide6 (offscreen), matplotlib, pandas, numpy, scipy, openpyxl.
   **Origin not available. Windows not available.**
 * This round: publishing hygiene (no user data in the repository, private folder, privacy check before every commit);
@@ -69,6 +69,8 @@ A table with a column of words in every row is read by the Workspace loader as a
 `office_export.send_live(kind, files)` (pywin32: `GetActiveObject` / `Dispatch` of `PowerPoint.Application` / `Word.Application`), tried first on Windows by `send_to_office`, file route on any exception; tests replace `office_export._office` with stand-ins and set `w._office_live`.
 Workspace: `main_axes()`, `spans` (one SpanSelector per graph), `on_span(a, b, ax)` sets `sel_panel`, `curves(it)` reads that panel, `reset_axes()` returns 'one' / 'all' using `_home_limits` and `_last_ax` (set by `_note_graph` in `workspace_actions.install`).
 Analysis: `remove_files` uses `Workbench.deselect_inputs`; Delete shortcut on `TemplatePage.files`.
+
+5.59.18: `Driver.sess` writes `data_for_origin/origin_session.txt` (start_origin `note=`, attach, Origin gone, save, watch outcome); `save` checks the project file (`saved_project`) and falls back to LabTalk `save "path";`, never claims a save that did not happen; the result names the session file.
 
 5.59.17: TG-DTG arrow tips snapped onto their curves (`snap_tip` in `_panel_twin`, `snap_tips` panel key), Origin arrow heads as two lines (`_arrow_head`); safeguard after `Driver.save` with Keep open: `watch_close` counts Origin programs (`origin_count`) and, in a daemon thread, `reopen_if_closed` opens the saved project (`saved_project`: .opj or .opju) with `os.startfile` when Origin closed within 15 s; Keep open off now says it closes Origin (`closed_by_setting`, also in the result).
 

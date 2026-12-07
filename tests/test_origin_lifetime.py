@@ -175,5 +175,38 @@ said5 = []; d5 = opa.Driver(str(out), said5.append, dry=True); org5 = Live(); d5
 d5.save(False, "p.opj")
 check("'Keep Origin open afterwards' off: closing Origin is said plainly, with where to tick it", org5.exited and any("'Keep Origin open afterwards' is off" in m for m in said5), said5)
 
+# ------------------------------------------------------------------ the Origin session, step by step (origin_session.txt), and a save that is checked
+notes = []
+t6 = [0.0]; seen6 = [quiet, quiet, ready]
+opa.start_origin(tasks=lambda _t: seen6.pop(0) if len(seen6) > 1 else seen6[0], launch=lambda e: None, exe="C:\\OriginLab\\Origin64.exe",
+                 sleep=lambda s: t6.__setitem__(0, t6[0] + s), clock=lambda: t6[0], note=notes.append, wait=30)
+check("starting Origin is written down step by step (not open, which program, its window)", any("starting C:" in n for n in notes) and any("window is there" in n for n in notes), notes)
+notes2 = []; opa.start_origin(tasks=lambda _t: ready, note=notes2.append)
+check("... and that Origin was already open", notes2 == ["Origin was already open: the app draws into it"], notes2)
+
+class NoFileSave:
+    """Origin whose Save writes nothing; its LabTalk 'save' does."""
+    def __init__(self): self.cmds = []
+    def Save(self, p): return True
+    def Execute(self, c):
+        self.cmds.append(c)
+        if c.startswith('save "'): Path(c[6:c.index('"', 6)]).write_text("project")
+        return True
+    def Exit(self): pass
+pd7 = Path(tempfile.mkdtemp()); said7 = []
+d7 = opa.Driver(str(pd7), said7.append, dry=True); d7.session_test = True; d7.org = NoFileSave(); d7.dry = False; d7.how = "started"
+d7.watch_close = lambda *a, **k: None
+d7.save(True, "p.opj")
+sess7 = (pd7 / "data_for_origin" / "origin_session.txt").read_text(encoding="utf-8") if (pd7 / "data_for_origin" / "origin_session.txt").exists() else ""
+check("Origin's Save wrote no file: the app saves with Origin's own command, checks that the file is there, and says so", (pd7 / "p.opj").exists() and any("Origin project saved:" in m for m in said7) and "trying Origin's command 'save'" in sess7 and "project saved:" in sess7, sess7)
+class NoSaveAtAll(NoFileSave):
+    def Execute(self, c): self.cmds.append(c); return True
+pd8 = Path(tempfile.mkdtemp()); said8 = []
+d8 = opa.Driver(str(pd8), said8.append, dry=True); d8.session_test = True; d8.org = NoSaveAtAll(); d8.dry = False; d8.how = "started"; d8.watch_close = lambda *a, **k: None
+d8.save(True, "p.opj")
+check("no project file at all: the app does not claim it was saved", not any(m.startswith("Origin project saved") for m in said8) and any("could not be saved" in m for m in said8), said8)
+d9 = opa.Driver(str(pd8), [].append, dry=True); d9.session_test = True; d9._lost("win -a G9;", gone_err)
+check("Origin going away during the drawing is written into the session, with the command", "ORIGIN WENT AWAY during the drawing, at the command: win -a G9;" in (pd8 / "data_for_origin" / "origin_session.txt").read_text(encoding="utf-8"))
+
 print(f"\n{ok} passed, {fail} failed")
 sys.exit(1 if fail else 0)

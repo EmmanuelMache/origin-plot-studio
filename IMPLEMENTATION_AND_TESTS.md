@@ -162,7 +162,7 @@ Checked on the merged code. "Test" names the automated check; where there is non
 
 Everything the app did before, on the merged code:
 
-* All 53 test files: 2 690 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
+* All 53 test files: 2 695 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
 * **Commands, menus, shortcuts:** an inventory of the merged window against the window of 5.56.0 — no entry of the File, View, Tools or Help menu is missing (30 / 45 / 27 / 9 entries), none of the 33 keyboard shortcuts, and no command of the command search except the five that were buttons of the old Start here page and have a renamed equivalent.
 * **The app's own update check** (`self_update.check`, merged against 5.56.0): the same Origin commands for 10 of 10 example files; no program file of 5.56.0 is missing.
 
@@ -234,6 +234,14 @@ Tested in `tests/test_workbook_editing.py` (76 checks), `tests/test_workspace_ac
 3. Send to PowerPoint / Word through Windows automation into the open presentation or document, with the file route as fall-back. **Not run against PowerPoint or Word** - there is neither here; the calls are checked against stand-ins that record them.
 4. Each graph of a multi-graph figure for itself: Select range, the calculation on a selection, Reset axes. Zoom and Pan already acted on the graph under the mouse; graphs that share an x axis by design (stacked panels) still move together in x.
 5. Analysis: Delete on the file list; Remove carries through the app.
+
+### The Origin session written down; a checked save, 5.59.18
+
+Tested in `tests/test_origin_lifetime.py` (40 checks, 5 new).
+
+1. `Driver.sess(line)` appends a timed line to `data_for_origin/origin_session.txt` (not in dry runs). Written by `start_origin(note=)`, after `Dispatch`, by `_lost` (Origin gone, with the command and the COM error), before and after saving, by `watch_close` and its thread (outcome after 15 s), and when Keep open is off.
+2. `Driver.save`: `saved_project(path)` after `org.Save`; without a file, `save "path";` and `save "<name>.opju";` through `Execute`; the log says "saved" only with a file, else "could not be saved".
+3. Report (5.59.17): Origin started by the app (Keep open ticked) ends as the drawing ends and is not reopened - so either Origin went away before the save, or no project file was written. Not seen here (no Origin); the session file will say which.
 
 ### Arrows on their curves, 5.59.17
 
