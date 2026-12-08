@@ -16,6 +16,7 @@ def check(name, cond, info=""):
     ok, fail = (ok + 1, fail) if cond else (ok, fail + 1)
     print(("PASS  " if cond else "FAIL  ") + name + (f"   [{info}]" if info != "" else ""))
 import origin_plot_app as opa, smart_plots as sp
+opa.SESSION_ALSO = None                      # the steps are not written into the error log of the program folder
 
 class ComError(Exception):
     """What pywin32 raises: (hresult, text, excepinfo, argerr)."""
@@ -207,6 +208,64 @@ d8.save(True, "p.opj")
 check("no project file at all: the app does not claim it was saved", not any(m.startswith("Origin project saved") for m in said8) and any("could not be saved" in m for m in said8), said8)
 d9 = opa.Driver(str(pd8), [].append, dry=True); d9.session_test = True; d9._lost("win -a G9;", gone_err)
 check("Origin going away during the drawing is written into the session, with the command", "ORIGIN WENT AWAY during the drawing, at the command: win -a G9;" in (pd8 / "data_for_origin" / "origin_session.txt").read_text(encoding="utf-8"))
+
+
+# ------------------------------------------------------------------ the hand-over: Origin the app started is closed by the app and the saved project opened in an ordinary Origin
+def hand(lists, proj_exists=True, opener=None):
+    seen = list(lists); opened = []; jobs = []
+    def tasks(_t): return seen.pop(0) if len(seen) > 1 else seen[0]
+    pdir = Path(tempfile.mkdtemp()); (pdir / "h.opju").write_text("x") if proj_exists else None
+    said_ = []; d_ = opa.Driver(str(pdir), said_.append, dry=True); d_.session_test = True; org_ = Live(); d_.org = org_; d_.dry = False
+    r = d_.hand_over(str(pdir / "h.opju"), tasks=tasks, opener=opener or (lambda p_: opened.append(p_) or "file"), sleep=lambda s: None, start=jobs.append)
+    res = jobs[0]() if jobs else None
+    sess_ = (pdir / "data_for_origin" / "origin_session.txt").read_text(encoding="utf-8")
+    return r, res, opened, org_, d_, said_, sess_
+r_, res_, op_, org_, d_, s_, ss_ = hand([one, one, none_])
+check("hand-over: the app closes the Origin it started, then opens the saved project in an ordinary Origin", r_ is True and res_ is True and org_.exited and d_.org is None and len(op_) == 1 and op_[0].endswith("h.opju"), (r_, res_, op_))
+check("... the hand-over is written in the session, step by step", "hand-over: Origin programs running: 1" in ss_ and "the saved project was opened in Origin" in ss_, ss_)
+check("... and said in the log, with the project", any("opened again with the saved project" in m for m in s_), s_)
+r_, res_, op_, org_, d_, s_, ss_ = hand([one])
+check("the Origin the app started does not close: it stays, and the project is not opened a second time", res_ is False and op_ == [] and "did not close" in ss_, ss_)
+r_, res_, op_, org_, d_, s_, ss_ = hand([none_])
+check("Origin had already gone at the end: the saved project is opened at once", res_ is True and len(op_) == 1, op_)
+def no_open(p_): raise OSError("no program for .opju")
+r_, res_, op_, org_, d_, s_, ss_ = hand([one, none_], opener=no_open)
+check("the project cannot be opened: said plainly, with where it is", res_ is False and "COULD NOT BE OPENED" in ss_ and any("Open it yourself" in m for m in s_), s_)
+d_ = opa.Driver(str(out), [].append, dry=True); d_.org = Live(); d_.dry = False
+check("no list of programs (not Windows): no hand-over, Origin is left as it was", d_.hand_over(str(out / "h.opju"), tasks=lambda _t: (_ for _ in ()).throw(OSError())) is False and not d_.org.exited)
+
+for how, want in (("started", True), (None, True), ("open", False)):
+    pdx = Path(tempfile.mkdtemp()); (pdx / "s.opju").write_text("x"); calls = []; watched = []
+    dx = opa.Driver(str(pdx), [].append, dry=True); dx.org = Live(); dx.dry = False; dx.how = how
+    dx.hand_over = lambda p_, **k: calls.append(p_) or True; dx.watch_close = lambda *a, **k: watched.append(a)
+    dx.save(True, "s.opj")
+    check(f"Origin {how or 'started through its automation'}: {'handed over at the end (no other watching)' if want else 'your own Origin: not closed, not handed over'}",
+          (len(calls) == 1 and not watched) if want else (calls == [] and len(watched) == 1), (calls, watched))
+pdx = Path(tempfile.mkdtemp()); calls = []
+dx = opa.Driver(str(pdx), [].append, dry=True); dx.org = Live(); dx.dry = False; dx.how = "started"; dx.hand_over = lambda p_, **k: calls.append(p_) or True; dx.watch_close = lambda *a, **k: None
+dx.save(True, "s.opj")
+check("no project file: nothing is handed over (Origin is not closed without its project)", calls == [])
+
+check("Origin's automation started a second Origin instead of the open one: it is handed over like one the app started",
+      opa.attach_kind("open", 1, 2) is None and opa.attach_kind("started", 1, 2) is None and opa.attach_kind("open", 1, 1) == "open" and opa.attach_kind("started", "not known", 1) == "started" and opa.attach_kind(None, 0, 1) is None)
+import threading as _th, time as _tm
+gate = _th.Event(); th_ = _th.Thread(target=lambda: gate.wait(5)); th_.start(); opa._HANDOVER["thread"] = th_
+_th.Timer(0.3, gate.set).start(); t0_ = _tm.time(); opa.wait_hand_over(5)
+check("the next drawing waits until the hand-over is done", not th_.is_alive() and _tm.time() - t0_ >= 0.25)
+opa._HANDOVER["thread"] = None
+
+import subprocess as _sp
+real_popen, real_exe, had_sf = _sp.Popen, opa.origin_exe, hasattr(os, "startfile"); started_ = []
+real_sf = getattr(os, "startfile", None)
+try:
+    def sf(p_): raise OSError("no association")
+    os.startfile = sf; opa.origin_exe = lambda: "C:\\OriginLab\\Origin64.exe"; _sp.Popen = lambda a, **k: started_.append(a)
+    r_ = opa.open_project("C:\\r\\s.opju")
+    check("no file association for the project: Origin's program is started with it", r_ == "program" and started_ == [["C:\\OriginLab\\Origin64.exe", "C:\\r\\s.opju"]], started_)
+finally:
+    _sp.Popen = real_popen; opa.origin_exe = real_exe
+    if had_sf: os.startfile = real_sf
+    else: del os.startfile
 
 print(f"\n{ok} passed, {fail} failed")
 sys.exit(1 if fail else 0)

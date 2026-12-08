@@ -165,6 +165,41 @@ def reopen_if_closed(path, before, tasks=None, opener=None, sleep=None, wait=15)
     return False
 
 
+def open_project(path):
+    """The project opened in Origin as if you had double-clicked it: an ordinary Origin that belongs to Windows, not to
+    the app or to Origin's automation - it stays open whatever the app does. Without a file association, Origin's
+    program is started with the project."""
+    try: os.startfile(path); return "file"
+    except Exception:
+        exe = origin_exe()
+        if not exe: raise
+        import subprocess
+        subprocess.Popen([exe, path], cwd=os.path.dirname(exe), close_fds=True, creationflags=OWN_PROGRAM); return "program"
+
+
+_HANDOVER = {"thread": None}                                       # the hand-over still going on: the next drawing waits for it
+
+
+def wait_hand_over(timeout=40):
+    """The next drawing does not start while Origin is being closed and opened again (it would draw into the Origin
+    that is closing)."""
+    t = _HANDOVER.get("thread")
+    if t is not None and t.is_alive() and t is not threading.current_thread(): t.join(timeout)
+
+
+def attach_kind(how, before, after, note=lambda m: None):
+    """Origin's automation may start an Origin of its own instead of using the one that is open (another user, or run as
+    administrator): one more Origin program after attaching. That Origin closes when the drawing ends, so it is handed
+    over at the end like an Origin the app started (None)."""
+    if isinstance(before, int) and isinstance(after, int) and after > before and how in ("open", "started"):
+        note(f"Origin's automation started an Origin of its own ({before} -> {after} Origin programs): the drawing goes into that one, and it is handed over at the end")
+        return None
+    return how
+
+
+SESSION_ALSO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "error_log.txt")      # the steps go into the error log too (Help > Open the error log): one file to send
+
+
 def _count_now():
     try: return origin_count(_tasklist(False))
     except Exception: return "not known"
@@ -244,10 +279,14 @@ class Driver:
         else:
             import pythoncom, win32com.client
             pythoncom.CoInitialize()
+            wait_hand_over()
             self.lock = draw_lock()                              # Origin runs once per computer: two drawings at the same time would write into each other's workbooks
             self.how = start_origin(log, note=self.sess)          # not open yet: started as a program of its own, so it does not close when the drawing ends
+            n0_ = _count_now()
             self.org = win32com.client.Dispatch("Origin.ApplicationSI")
-            self.sess(f"attached to Origin ({self.how or 'started through its automation'}); Origin programs running: {_count_now()}")
+            n1_ = _count_now()
+            self.sess(f"attached to Origin ({self.how or 'started through its automation'}); Origin programs running: {n0_} before, {n1_} after")
+            self.how = attach_kind(self.how, n0_, n1_, self.sess)
             try: self.org.Visible = 1
             except Exception: pass
             if new_project:
@@ -263,10 +302,12 @@ class Driver:
         """One step of the Origin session, with the time, into data_for_origin/origin_session.txt (written at once: it is
         there even when Origin or the app stops). Nothing in a dry run."""
         if getattr(self, "dry", False) and not getattr(self, "session_test", False): return
-        try:
-            import time as _t
-            with open(self.session_file, "a", encoding="utf-8") as f_: f_.write(_t.strftime("%H:%M:%S  ") + str(line) + "\n")
-        except Exception: pass
+        import time as _t
+        for f_n, pre in ((self.session_file, _t.strftime("%H:%M:%S  ")), (SESSION_ALSO, _t.strftime("%Y-%m-%d %H:%M:%S  Origin session: "))):
+            if not f_n: continue
+            try:
+                with open(f_n, "a", encoding="utf-8") as f_: f_.write(pre + str(line) + "\n")
+            except Exception: pass
 
     def count_plots(self, g, idx):
         """Number of curves in one layer of a finished graph, asked from Origin. None when Origin cannot be asked."""
@@ -702,6 +743,7 @@ class Driver:
             self.check_text = ("" if self.dry else f"Origin check: curves are missing in {len(bad)} layer(s), see origin_check.txt" if bad else "Origin check: Origin could not be asked how many curves it drew" if unk and len(unk) == len(self.checks) else "Origin check: every layer holds its curves" + (f" ({self.repaired} layer(s) had to be filled a second way)" if self.repaired else ""))
         except Exception: self.check_text = ""
         if self.gone is not None:
+            self.sess("the drawing ended without Origin: no project to save or to open again")
             self.log("The Origin project could not be saved: Origin had closed. The app's own files (PNG, PDF) of the graphs are in " + self.out)
             self.release(); self.unlock(); return
         self.sess(f"drawing finished; Origin programs running: {_count_now() if not self.dry else '-'}")
@@ -713,7 +755,7 @@ class Driver:
                 try: self.org.Execute(c_)
                 except Exception as e: self.sess(f"   {c_} -> {e}")
                 if saved_project(path): break
-        got_ = saved_project(path) if not self.dry else path
+        got_ = saved_project(path) if not self.dry else path; handed = False
         if got_: self.log("Origin project saved: " + got_); self.sess("project saved: " + got_)
         else:
             self.log(f"!! The Origin project could not be saved ({r_}). Use File > Save Project As in Origin."); self.sess(f"PROJECT NOT SAVED ({r_})")
@@ -722,13 +764,50 @@ class Driver:
             self.log("Origin is closed now because 'Keep Origin open afterwards' is off (Settings > Files). Tick it to keep Origin open after drawing.")
             try: self.org.Exit()
             except Exception: pass
+        elif not self.dry and getattr(self, "how", None) != "open" and got_ and self.hand_over(got_):
+            handed = True                                        # Origin the app started: the saved project goes on in an ordinary Origin
         elif not self.dry and getattr(self, "how", None) in ("open", "started"):
             self.log("Origin stays open: close it yourself when you have finished.")     # an ordinary Origin: it stays by itself, and the app lets go of it so you can close it
         elif not self.dry and keep_origin(self.org):           # Origin started by its automation: held, or it would close when the drawing ends
             self.log("Origin stays open while Origin Plot Studio is open. To keep it open after you close the app, save your work in Origin - or open Origin yourself before drawing: the app then draws into your Origin, and it stays.")
         self.release()
         self.unlock()
-        if keep_open and not self.dry: self.watch_close(path)
+        if keep_open and not self.dry and not handed: self.watch_close(path)
+
+    def hand_over(self, proj, tasks=None, opener=None, sleep=None, start=None, wait=20):
+        """Origin that the app started was reported to close when the drawing ends - however it was started and held. So
+        it is not left to Origin: the project is saved, the app closes that Origin itself, and opens the saved project in
+        Origin as if you had double-clicked it (open_project). That Origin belongs to Windows, not to the app or to
+        Origin's automation: it stays. Should the Origin the app started not close, it stays as it is and nothing is
+        opened twice. Returns True when handed over (False: the list of programs cannot be read - not Windows)."""
+        import time
+        tasks = tasks or _tasklist; sleep = sleep or time.sleep; opener = opener or open_project
+        try: before = origin_count(tasks(False))
+        except Exception as e: self.sess(f"the list of running programs could not be read ({e}): no hand-over"); return False
+        self.sess(f"hand-over: Origin programs running: {before}; the app closes the Origin it started and opens the saved project in an ordinary Origin")
+        try: self.org.Execute("doc -s;")                        # the project counts as saved: Origin asks nothing as it closes
+        except Exception: pass
+        try: self.org.Exit()
+        except Exception as e: self.sess(f"   Exit -> {e}")
+        self.org = None
+        self.log("Origin is opened again with the saved project, as an ordinary Origin that stays open (close it yourself when you have finished): " + proj)
+        def job():
+            n = before
+            for _ in range(int(wait)):
+                if n < before or n == 0: break
+                sleep(1)
+                try: n = origin_count(tasks(False))
+                except Exception: break
+            if 0 < before <= n:
+                self.sess(f"the Origin the app started did not close within {wait} s: it stays open with the drawing; nothing opened again"); return False
+            sleep(1)
+            try: how_ = opener(proj)
+            except Exception as e:
+                self.sess(f"THE PROJECT COULD NOT BE OPENED ({e}): open it yourself: {proj}")
+                self.log(f"!! The saved project could not be opened in Origin ({e}). Open it yourself: {proj}"); return False
+            self.sess(f"the saved project was opened in Origin ({'by its file' if how_ != 'program' else 'with Origin' + chr(39) + 's program'}): {proj}"); return True
+        if start is not None: start(job); return True
+        th = threading.Thread(target=job, daemon=True, name="hand-over-origin"); _HANDOVER["thread"] = th; th.start(); return True
 
     def watch_close(self, path, tasks=None, opener=None, sleep=None, start=None):
         """The safeguard: Origin was reported to close after drawing however it was held. If it closes within 15 s of

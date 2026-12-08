@@ -4,7 +4,7 @@ Read this file first. It says what exists in the code now, not what is intended.
 
 ## 1. Summary
 
-* App version: **5.59.18** (branch `upgrade-v2`; `main` is the published branch the updater reads).
+* App version: **5.59.19** (branch `upgrade-v2`; `main` is the published branch the updater reads).
 * Built and run on: Linux container, Python 3.12, PySide6 (offscreen), matplotlib, pandas, numpy, scipy, openpyxl.
   **Origin not available. Windows not available.**
 * This round: publishing hygiene (no user data in the repository, private folder, privacy check before every commit);
@@ -69,6 +69,8 @@ A table with a column of words in every row is read by the Workspace loader as a
 `office_export.send_live(kind, files)` (pywin32: `GetActiveObject` / `Dispatch` of `PowerPoint.Application` / `Word.Application`), tried first on Windows by `send_to_office`, file route on any exception; tests replace `office_export._office` with stand-ins and set `w._office_live`.
 Workspace: `main_axes()`, `spans` (one SpanSelector per graph), `on_span(a, b, ax)` sets `sel_panel`, `curves(it)` reads that panel, `reset_axes()` returns 'one' / 'all' using `_home_limits` and `_last_ax` (set by `_note_graph` in `workspace_actions.install`).
 Analysis: `remove_files` uses `Workbench.deselect_inputs`; Delete shortcut on `TemplatePage.files`.
+
+5.59.19: `Driver.hand_over` - with Keep open ticked and Origin not opened by the user (`how != "open"`) and the project file there, `save` sends `doc -s;`, `Exit()`, lets go, and a thread (`_HANDOVER`, joined by the next Driver via `wait_hand_over`) waits until fewer Origin programs run, then `open_project` (os.startfile, else Origin's program with the file). `attach_kind` turns `open`/`started` into None when Dispatch added an Origin program. `sess` also appends to `error_log.txt` beside the app (`SESSION_ALSO`, None in tests).
 
 5.59.18: `Driver.sess` writes `data_for_origin/origin_session.txt` (start_origin `note=`, attach, Origin gone, save, watch outcome); `save` checks the project file (`saved_project`) and falls back to LabTalk `save "path";`, never claims a save that did not happen; the result names the session file.
 

@@ -2,6 +2,13 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.19
+
+* **Origin no longer closes for good after drawing (reported again with 5.59.18).** When the app started Origin (it was not open before the drawing) and "Keep Origin open afterwards" is ticked, the end of a drawing no longer depends on how Origin behaves when the app lets go of it: the project is saved and checked, the app closes that Origin itself, and opens the saved project in Origin as if you had double-clicked it. That Origin belongs to Windows, not to the app or to Origin's automation, so it stays open - also when you close the app. If the Origin the app started does not close, it stays as it is and nothing is opened twice. An Origin you opened yourself is never closed.
+* When Origin's automation starts an Origin of its own instead of using the one that is open (one more Origin program after attaching), that Origin is handed over in the same way.
+* The next drawing waits until the hand-over is done.
+* The steps of the Origin session are also written into the error log (Help > Open the error log), so there is one file to send.
+
 ## 5.59.18
 
 * **Origin closing after drawing (reported again with 5.59.17: Origin started by the app ends as the drawing ends, and was not opened again).** The project is now checked after saving: when Origin's save wrote no file, the app saves with Origin's own `save` command, and it says "saved" only when the file is there - the project it opens again if Origin closes.

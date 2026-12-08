@@ -47,7 +47,7 @@ LabTalk commands and writes the worksheets). What could only be checked in real 
 | `tests/test_local_only.py` | 48 | 0 |  |
 | `tests/test_look_progress.py` | 14 | 0 |  |
 | `tests/test_opstudio.py` | 93 | 0 |  |
-| `tests/test_origin_lifetime.py` | 40 | 0 |  |
+| `tests/test_origin_lifetime.py` | 54 | 0 |  |
 | `tests/test_outbound_policy.py` | 32 | 0 |  |
 | `tests/test_packaging.py` | 73 | 0 |  |
 | `tests/test_peak_correct_tab.py` | 18 | 0 |  |
@@ -84,7 +84,7 @@ LabTalk commands and writes the worksheets). What could only be checked in real 
 | `tests/test_xrd_window_origin.py` | 10 | 0 |  |
 | `tests/test_zoom_pen.py` | 24 | 0 |  |
 | `xrd_scan_generator/tests/test_engine.py` | 26 | 0 |  |
-| **Total** | **2695** | **0** | 53 files |
+| **Total** | **2709** | **0** | 53 files |
 
 The updater's own regression (`self_update.check`, the new program against 5.56.0): **the same Origin commands for 10 of 10 example files.**
 `tools/check_banned.py --all`: clean.
