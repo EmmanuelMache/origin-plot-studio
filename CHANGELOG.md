@@ -2,6 +2,11 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.20
+
+* **Origin closing during "Draw in Origin like this" (reported with 5.59.19: the app said "Origin closed while the app was drawing", and Origin did not come back).** Origin went away before the project was saved, so there was nothing to open again. The project is now saved as soon as the figure is in Origin, before the steps that follow it (the check of the curves in every layer, the axes set once more, Origin's own TIFF export at the size of the style, saving the template), and saved again before the TIFF export. If Origin closes during those steps, the drawing is not lost: the app opens the saved project in Origin again and says at which command Origin closed.
+* If Origin closes while the figure itself is still being drawn, nothing can be saved yet; the log names the last command sent ("Last command sent: ...").
+
 ## 5.59.19
 
 * **Origin no longer closes for good after drawing (reported again with 5.59.18).** When the app started Origin (it was not open before the drawing) and "Keep Origin open afterwards" is ticked, the end of a drawing no longer depends on how Origin behaves when the app lets go of it: the project is saved and checked, the app closes that Origin itself, and opens the saved project in Origin as if you had double-clicked it. That Origin belongs to Windows, not to the app or to Origin's automation, so it stays open - also when you close the app. If the Origin the app started does not close, it stays as it is and nothing is opened twice. An Origin you opened yourself is never closed.

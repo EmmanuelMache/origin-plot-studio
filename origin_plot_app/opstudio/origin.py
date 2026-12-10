@@ -275,6 +275,7 @@ def send(driver, fig, name, picture_dir=None):
         for cmd, soft in rec[bucket]:
             if isinstance(cmd, tuple): d.make_book(cmd[1])
             else: (d.soft if soft else d.ex)(cmd)
+    if getattr(d, "early_path", None) and hasattr(d, "save_early"): d.save_early(d.early_path)      # saved before the checks: if Origin closes during them, the figure is not lost
     if hasattr(d, "check"): d.check(g, name)          # Origin is asked how many curves each layer holds; an empty one is filled a second way
     for i, cmds in getattr(d, "_ops_axes", []):       # the look of every axis once more, last: filling a layer the second way gives it Origin's standard axes back
         d.soft(f"win -a {g};"); d.soft(f"page.active={i};")
@@ -498,13 +499,14 @@ def project_name(sample, template):
 def draw_in_origin(make_driver, fig, sample, template, folder, keep_open=True, export_dpi=None, width_mm=None, save_otpu=None):
     """One Origin project per graph: {sample}_{template}.opju in `folder`. make_driver(folder) gives the app's driver
     (dry run or real). Returns {"project", "graph", "differences", "commands"}."""
-    os.makedirs(folder, exist_ok=True); d = make_driver(folder)
+    os.makedirs(folder, exist_ok=True); d = make_driver(folder); d.early_path = os.path.join(d.out, project_name(sample, template))
     d.tmp = os.path.join(d.out, "data_for_origin", os.path.splitext(project_name(sample, template))[0]); os.makedirs(d.tmp, exist_ok=True)      # the worksheets of this graph, apart from those of the others
     g, diff = send(d, fig, f"{safe_name(sample)[:20]}_{safe_name(template)[:20]}")
     if any("picture" in x for x in diff):              # what Origin cannot build here: the app's own figure, beside the project and on the page
         from . import core
         pic = os.path.join(d.out, f"{safe_name(sample)}_{safe_name(template)}_app_figure.png"); core.save(fig, pic, dpi=300)
         d.soft(f'win -a {g}; insertImg2g fname:="{pic}";')
+    if hasattr(d, "save_early") and (width_mm or save_otpu): d.save_early(d.early_path)       # saved again with everything drawn, before Origin's own exports
     if width_mm:                                       # export from Origin at the size and resolution of the preset
         d.soft(f'expGraph type:=tif path:="{d.out}" filename:="{safe_name(sample)}_{safe_name(template)}" tr.Unit:=2 tr.Width:={width_mm / 10:.3f} tr1.Resolution:={int(export_dpi or 600)} overwrite:=replace;')
     if save_otpu:

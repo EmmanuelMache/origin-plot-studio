@@ -725,6 +725,23 @@ class Driver:
                 Li = self.book(short("L", f"{tag}i{j}"), [np.array(sx_, float), np.array(sy_, float)]); self.plot(G, j, f"{Li}_B", sp.NAVY, st.tick * st.zoom_curve / max(st.curve, 0.1))
         return nxt
 
+    def save_early(self, name):
+        """The project saved as soon as the figure itself is in Origin - before the checks and exports that follow (counting
+        the curves, Origin's own TIFF, the template). Origin was reported to close at the end of a drawing: if it closes
+        during those, the drawing is not lost, and the app opens this project in Origin again. Returns the file or None."""
+        if self.dry or self.gone is not None or self.rec is not None or not name: return None
+        path = name if os.path.isabs(name) else os.path.join(self.out, name)
+        try: self.org.Save(path)
+        except Exception as e:
+            if origin_gone(e): self._note("GONE    SAVE " + path); self._lost("saving the project (Save)", e); return None
+        if not saved_project(path):
+            try: self.org.Execute(f'save "{path}";')
+            except Exception as e:
+                if origin_gone(e): self._note("GONE    save " + path); self._lost(f'save "{path}";', e); return None
+        self.early = saved_project(path)
+        self.sess(f"the figure is in Origin: project saved before the checks and exports ({self.early or 'NO FILE'})")
+        return self.early
+
     def save(self, keep_open, name="Origin_figures.opj"):
         path = os.path.join(self.out, name)
         try:
@@ -742,6 +759,16 @@ class Driver:
             open(os.path.join(self.out, "origin_check.txt"), "w", encoding="utf-8").write("\n".join(L))
             self.check_text = ("" if self.dry else f"Origin check: curves are missing in {len(bad)} layer(s), see origin_check.txt" if bad else "Origin check: Origin could not be asked how many curves it drew" if unk and len(unk) == len(self.checks) else "Origin check: every layer holds its curves" + (f" ({self.repaired} layer(s) had to be filled a second way)" if self.repaired else ""))
         except Exception: self.check_text = ""
+        early = getattr(self, "early", None)
+        if self.gone is not None and early:
+            self.sess(f"Origin went away after the figure was saved (at: {self.gone}); the saved project is opened again")
+            self.log(f"!! Origin closed after the figure was drawn and saved (at the command: {self.gone[:110]}). The project is opened in Origin again: {early}")
+            if keep_open and not self.dry:
+                wait_hand_over()
+                try: open_project(early); self.sess("the project saved before Origin closed was opened in Origin: " + early)
+                except Exception as e:
+                    self.sess(f"THE PROJECT COULD NOT BE OPENED ({e})"); self.log(f"!! It could not be opened ({e}). Open it yourself: {early}")
+            self.release(); self.unlock(); return
         if self.gone is not None:
             self.sess("the drawing ended without Origin: no project to save or to open again")
             self.log("The Origin project could not be saved: Origin had closed. The app's own files (PNG, PDF) of the graphs are in " + self.out)

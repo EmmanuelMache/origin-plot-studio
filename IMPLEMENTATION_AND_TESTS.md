@@ -162,7 +162,7 @@ Checked on the merged code. "Test" names the automated check; where there is non
 
 Everything the app did before, on the merged code:
 
-* All 53 test files: 2 709 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
+* All 53 test files: 2 715 checks pass, 0 fails. See `VALIDATION_RESULTS.md`.
 * **Commands, menus, shortcuts:** an inventory of the merged window against the window of 5.56.0 — no entry of the File, View, Tools or Help menu is missing (30 / 45 / 27 / 9 entries), none of the 33 keyboard shortcuts, and no command of the command search except the five that were buttons of the old Start here page and have a renamed equivalent.
 * **The app's own update check** (`self_update.check`, merged against 5.56.0): the same Origin commands for 10 of 10 example files; no program file of 5.56.0 is missing.
 
@@ -234,6 +234,15 @@ Tested in `tests/test_workbook_editing.py` (76 checks), `tests/test_workspace_ac
 3. Send to PowerPoint / Word through Windows automation into the open presentation or document, with the file route as fall-back. **Not run against PowerPoint or Word** - there is neither here; the calls are checked against stand-ins that record them.
 4. Each graph of a multi-graph figure for itself: Select range, the calculation on a selection, Reset axes. Zoom and Pan already acted on the graph under the mouse; graphs that share an x axis by design (stacked panels) still move together in x.
 5. Analysis: Delete on the file list; Remove carries through the app.
+
+### The project saved before the last steps, 5.59.20
+
+Tested in `tests/test_origin_lifetime.py` (60 checks, 6 new; one runs the whole of `draw_in_origin` with an Origin stand-in that closes at `expGraph`).
+
+1. `Driver.save_early(name)`: `Save`, then LabTalk `save` if no file; `self.early`; a COM error saying Origin has gone is recorded with `_lost`. Not in dry runs.
+2. `opstudio.origin.send`: after the buckets, before `d.check`, when `d.early_path` is set. `draw_in_origin` sets it to `{sample}_{template}.opju` and calls it once more before `expGraph` / `template_saveas`.
+3. `Driver.save` with `gone` and `early`: `open_project(early)` (Keep open ticked), the log names the command.
+4. Report (5.59.19, Draw in Origin like this): "Origin closed while the app was drawing", Origin did not come back. Which command it was is not known here.
 
 ### Origin handed over to Windows at the end, 5.59.19
 

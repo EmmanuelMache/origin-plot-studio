@@ -267,5 +267,48 @@ finally:
     if had_sf: os.startfile = real_sf
     else: del os.startfile
 
+
+# ------------------------------------------------------------------ the project saved as soon as the figure is in Origin; Origin closing after that loses nothing
+class Disk:
+    """Origin whose Save writes the file; it 'closes' at the first command that starts with `die_at`."""
+    def __init__(self, die_at=None): self.cmds = []; self.saves = []; self.die_at = die_at; self.dead = False; self.Visible = 1
+    def Save(self, p):
+        if self.dead: raise gone_err
+        self.saves.append(p); Path(p).write_text("project"); return True
+    def Execute(self, c):
+        if self.dead or (self.die_at and c.startswith(self.die_at)): self.dead = True; raise gone_err
+        self.cmds.append(c); return True
+    def LTVar(self, v): return 1.0
+    def NewProject(self): return True
+    def Exit(self): pass
+pe = Path(tempfile.mkdtemp()); de = opa.Driver(str(pe), [].append, dry=True); de.session_test = True; de.org = Disk(); de.dry = False
+got = de.save_early("e.opju")
+check("save_early: the project is saved as soon as the figure is in Origin, and written in the session", got and got.endswith("e.opju") and (pe / "e.opju").exists() and "project saved before the checks and exports" in (pe / "data_for_origin" / "origin_session.txt").read_text(encoding="utf-8"))
+check("save_early does nothing in a dry run or after Origin has gone", opa.Driver(str(pe), [].append, dry=True).save_early("x.opju") is None)
+
+opened_e = []; real_op = opa.open_project; opa.open_project = lambda p_: opened_e.append(p_) or "file"
+try:
+    said_e = []; de2 = opa.Driver(str(pe), said_e.append, dry=True); de2.session_test = True; de2.org = Disk(die_at="expGraph"); de2.dry = False
+    de2.save_early("f.opju"); de2.ex('expGraph type:=tif path:="x";'); de2.save(True, "f.opju")
+    check("Origin closes after the figure was saved (at an export): the saved project is opened in Origin again", opened_e and opened_e[0].endswith("f.opju") and any("opened in Origin again" in m for m in said_e), (opened_e, said_e))
+    opened_e.clear(); said_e2 = []; de3 = opa.Driver(str(pe), said_e2.append, dry=True); de3.session_test = True; de3.org = Disk(die_at="win"); de3.dry = False
+    de3.ex("win -a G1;"); de3.save(True, "g.opju")
+    check("Origin closes before anything was saved: nothing to open, said as before", opened_e == [] and any("could not be saved" in m for m in said_e2), said_e2)
+
+    # the whole of 'Draw in Origin like this': saved before the curve check and again before Origin's own TIFF; Origin closing at the TIFF
+    import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
+    from opstudio import origin as O
+    fig, ax = plt.subplots(); ax.plot([0, 1, 2], [1, 3, 2]); ax.set_xlabel("x"); ax.set_ylabel("y")
+    po = Path(tempfile.mkdtemp()); said_o = []; made = []
+    def mk(folder):
+        d_ = opa.Driver(folder, said_o.append, dry=True); d_.session_test = True; d_.org = Disk(die_at="expGraph"); d_.dry = False; made.append((d_, d_.org)); return d_
+    opened_e.clear(); r_ = O.draw_in_origin(mk, fig, "sampleA", "tmplB", str(po), keep_open=True, export_dpi=300, width_mm=90)
+    dmade, org_o = made[0]
+    check("Draw in Origin like this: the project is saved before the curve check and before Origin's TIFF export", len(org_o.saves) >= 2 and all(x.endswith("sampleA_tmplB.opju") for x in org_o.saves), org_o.saves)
+    check("... Origin closing at its TIFF export: the drawing is not lost, the project is opened again", dmade.gone and dmade.gone.startswith("expGraph") and opened_e and opened_e[0].endswith("sampleA_tmplB.opju"), (dmade.gone, opened_e))
+    plt.close(fig)
+finally:
+    opa.open_project = real_op
+
 print(f"\n{ok} passed, {fail} failed")
 sys.exit(1 if fail else 0)
