@@ -1,9 +1,22 @@
 {
   "anchor": "2026-12-11",
-  "cycles": {},
+  "cycles": {
+    "cycle-2026-12-11": {
+      "attempts": 1,
+      "evidence_watermark": null,
+      "finished_at": null,
+      "manual": false,
+      "pr_number": null,
+      "reason": "due",
+      "report": null,
+      "scheduled_for": "2026-12-11T02:00:00+01:00",
+      "started_at": "2026-12-11T02:43:46+01:00",
+      "status": "running"
+    }
+  },
   "evidence_watermark": null,
   "interval_days": 14,
-  "last_cycle_id": null,
+  "last_cycle_id": "cycle-2026-12-11",
   "next_due_at": "2026-12-11T02:00:00+01:00",
   "schema": "opstudio.cycle/1",
   "time": "02:00",
