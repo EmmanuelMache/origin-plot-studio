@@ -4,7 +4,7 @@ Read this file first. It says what exists in the code now, not what is intended.
 
 ## 1. Summary
 
-* App version: **5.59.20** (branch `upgrade-v2`; `main` is the published branch the updater reads).
+* App version: **5.59.21** (branch `upgrade-v2`; `main` is the published branch the updater reads).
 * Built and run on: Linux container, Python 3.12, PySide6 (offscreen), matplotlib, pandas, numpy, scipy, openpyxl.
   **Origin not available. Windows not available.**
 * This round: publishing hygiene (no user data in the repository, private folder, privacy check before every commit);
@@ -69,6 +69,8 @@ A table with a column of words in every row is read by the Workspace loader as a
 `office_export.send_live(kind, files)` (pywin32: `GetActiveObject` / `Dispatch` of `PowerPoint.Application` / `Word.Application`), tried first on Windows by `send_to_office`, file route on any exception; tests replace `office_export._office` with stand-ins and set `w._office_live`.
 Workspace: `main_axes()`, `spans` (one SpanSelector per graph), `on_span(a, b, ax)` sets `sel_panel`, `curves(it)` reads that panel, `reset_axes()` returns 'one' / 'all' using `_home_limits` and `_last_ax` (set by `_note_graph` in `workspace_actions.install`).
 Analysis: `remove_files` uses `Workbench.deselect_inputs`; Delete shortcut on `TemplatePage.files`.
+
+5.59.21: `self_update.publisher_key()` - with a key in `update_trust.TRUSTED_KEYS` the `github:` source is followed through `_signed_github` in every profile (the owner's copy no longer installs the unsigned main branch from it). `tools/publisher_setup.py` (+ `Publisher_Setup.bat`): the owner's key setup (key file `~/OriginPlotStudio_signing_key.pem`, never replaced, never inside the repository; `tests/test_publisher_setup.py`). `release.yml`: key id from `update_trust.py` when `vars.OPS_RELEASE_KEY_ID` is empty.
 
 5.59.20: reported with 5.59.19 on "Draw in Origin like this": Origin goes away DURING the drawing (the app said "Origin closed while the app was drawing"), so there was no project to hand over. `Driver.save_early(name)` saves (checked, LabTalk `save` fallback) once the figure is in Origin: `opstudio.origin.send` calls it before `d.check` when `d.early_path` is set (draw_in_origin sets it), and draw_in_origin again before Origin's TIFF export / template save. `save` with `gone` and `early` opens that project (`open_project`). The command at which Origin went away is still unknown: it is in the log line "Last command sent".
 

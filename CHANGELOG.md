@@ -2,6 +2,15 @@
 
 What changed for the user, newest first. Versions are those of the app (Help ▸ About).
 
+## 5.59.21
+
+* **Signed updates for everyone.** Releases are signed with the publisher's key and the app checks the signature,
+  size and checksum before it opens anything. The owner's own copy, which used to install the newest code of the main
+  branch unchecked, now also follows the signed releases once it holds the publisher key (`self_update.publisher_key`).
+* `tools/Publisher_Setup.bat`: the owner's one-time window to make the signing key on his PC and store it as the
+  GitHub secret `OPS_RELEASE_SIGNING_KEY`. The release job takes the key id from `update_trust.py` when the variable
+  `OPS_RELEASE_KEY_ID` is not set.
+
 ## 5.59.20
 
 * **Origin closing during "Draw in Origin like this" (reported with 5.59.19: the app said "Origin closed while the app was drawing", and Origin did not come back).** Origin went away before the project was saved, so there was nothing to open again. The project is now saved as soon as the figure is in Origin, before the steps that follow it (the check of the curves in every layer, the axes set once more, Origin's own TIFF export at the size of the style, saving the template), and saved again before the TIFF export. If Origin closes during those steps, the drawing is not lost: the app opens the saved project in Origin again and says at which command Origin closed.

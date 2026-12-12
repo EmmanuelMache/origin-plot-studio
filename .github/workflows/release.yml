@@ -149,13 +149,11 @@ jobs:
     env:
       VERSION: ${{ needs.verify.outputs.version }}
     steps:
-      - name: The signing key and its id are configured in the environment
+      - name: The signing key is configured in the environment
         env:
           HAS_KEY: ${{ secrets.OPS_RELEASE_SIGNING_KEY != '' }}
-          KEY_ID: ${{ vars.OPS_RELEASE_KEY_ID }}
         run: |
           if [ "$HAS_KEY" != "true" ]; then echo "::error title=Release::The environment 'release' has no secret OPS_RELEASE_SIGNING_KEY. Nothing was signed."; exit 1; fi
-          if [ -z "$KEY_ID" ]; then echo "::error title=Release::The variable OPS_RELEASE_KEY_ID (the key id listed in origin_plot_app/update_trust.py) is not set."; exit 1; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -175,10 +173,16 @@ jobs:
           want=$(grep -Eo '[0-9a-f]{64}' "Origin_Plot_Studio_${VERSION}.zip.sha256" | head -1)
           have=$(sha256sum "Origin_Plot_Studio_${VERSION}.zip" | cut -d' ' -f1)
           [ -n "$want" ] && [ "$want" = "$have" ] || { echo "::error::the checksum of the zip does not match the one written by the build"; exit 1; }
+      # The key id: the variable OPS_RELEASE_KEY_ID if it is set, otherwise the one key listed in update_trust.py
+      # (the step after signing checks that the signing key really is that key).
       - name: Write the manifest
         env:
-          KEY_ID: ${{ vars.OPS_RELEASE_KEY_ID }}
-        run: python3 tools/sign_release.py make-manifest "dist/Origin_Plot_Studio_${VERSION}.zip" --version "$VERSION" --key-id "$KEY_ID" --min-python 3.12 --tag "v${VERSION}"
+          KEY_ID_VAR: ${{ vars.OPS_RELEASE_KEY_ID }}
+        run: |
+          set -euo pipefail
+          KEY_ID="${KEY_ID_VAR:-$(python3 -c "import sys; sys.path.insert(0, 'origin_plot_app'); import update_trust as t; k = list(t.TRUSTED_KEYS); print(k[0] if len(k) == 1 else '')")}"
+          if [ -z "$KEY_ID" ]; then echo "::error title=Release::Set the variable OPS_RELEASE_KEY_ID: update_trust.py lists no key or several."; exit 1; fi
+          python3 tools/sign_release.py make-manifest "dist/Origin_Plot_Studio_${VERSION}.zip" --version "$VERSION" --key-id "$KEY_ID" --min-python 3.12 --tag "v${VERSION}"
       - name: Sign the manifest
         env:
           OPS_RELEASE_SIGNING_KEY: ${{ secrets.OPS_RELEASE_SIGNING_KEY }}       # this step only; never written to disk or printed

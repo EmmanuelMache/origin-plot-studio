@@ -33,7 +33,9 @@ def profile(p, connected=True):
     os.environ["OPS_PROFILE"] = p; op.reload()
     if connected: op.set_level("minimal")
 profile("owner")
-check("the repository ships no publisher key yet (update_trust.TRUSTED_KEYS is empty until the owner adds the production key)", update_trust.TRUSTED_KEYS == {})
+import base64 as _b64m
+check("the repository ships public publisher keys only (32-byte Ed25519 public keys, no test key)", all(
+    not k.upper().startswith("TEST-") and len(_b64m.b64decode(v, validate=True)) == 32 for k, v in update_trust.TRUSTED_KEYS.items()))
 check("the files that decide trust are replaced only by a verified update", set(su.PROTECTED) == {"update_trust.py", "security_profile.json"} and "update_trust.py" in su.program_files(str(A)))
 
 # ---------------------------------------------------------------- a key made for this run only, and the synthetic program
@@ -310,7 +312,8 @@ info = {"zip": bundle}; trial = su.fetch_and_unpack(info, str(TMP / "w_o2"), cur
 check("owner: when a signed manifest is present it is verified, and the note says so", info["verified"] is True and "Verified" in su.verification_note(trial))
 e = raised(lambda: su.fetch_and_unpack({"zip": z2}, str(TMP / "w_o3"), current="1.0.0"), su.UpdateError)
 check("owner: a manifest that is present but WRONG stops the update here too (no fall-back to 'unsigned')", e is not None and "NOT valid" in str(e), str(e)[:80])
-# the unsigned GitHub branch flow of the owner
+# the unsigned GitHub branch flow of the owner: only while this copy holds no publisher key
+_keys = dict(update_trust.TRUSTED_KEYS); update_trust.TRUSTED_KEYS.clear()
 WORLD.clear(); del ASKED[:]; su.TOKEN = ""
 WORLD[f"https://raw.githubusercontent.com/{REPO}/main/origin_plot_app/smart_plots.py"] = ("ok", b'VERSION = "2.0.0"\n'); WORLD[f"https://raw.githubusercontent.com/{REPO}/main/origin_plot_app/WHATS_NEW.txt"] = ("ok", b"# notes\nsynthetic line\n")
 WORLD[f"https://github.com/{REPO}/archive/refs/heads/main.zip"] = ("to", 302, f"https://codeload.github.com/{REPO}/zip/refs/heads/main"); WORLD[f"https://codeload.github.com/{REPO}/zip/refs/heads/main"] = ("ok", Path(plain_zip).read_bytes())
@@ -318,6 +321,12 @@ info = su.find_update("github:" + REPO, "1.0.0")
 check("owner, GitHub: the version is read from the main branch as before", info and info["version"] == "2.0.0" and info["zip"].endswith("/archive/refs/heads/main.zip") and info["notes"] == "synthetic line" and su.find_update("github:" + REPO, "2.0.0") is None, info)
 trial = su.fetch_and_unpack(info, str(TMP / "w_o4"), current="1.0.0")
 check("... and its zip is downloaded and unpacked as before, marked NOT verified", su.version_of(trial) == "2.0.0" and info["verified"] is False)
+update_trust.TRUSTED_KEYS.update(_keys)
+# with a publisher key the owner's copy follows signed releases only: the newer unsigned branch is not offered
+public_world(mb2, sb2, rz2)
+info = su.find_update("github:" + REPO, "1.0.0")
+check("owner with a publisher key: the signed release is offered, never the unsigned branch", info and info["version"] == "2.0.0" and info.get("signed")
+      and not any("raw.githubusercontent.com" in u or "archive/refs/heads" in u for u in ASKED), info)
 # AI repair stays for the owner, with the trust files out of its reach
 msg, files = su.repair_message(f'Traceback (most recent call last):\n  File "{os.path.join(app, "helper.py")}", line 1, in <module>\nValueError: synthetic\n', app)
 tr, touched = su.make_trial(app, [{"file": "helper.py", "old": "helper of 1.0.0", "new": "helper, repaired"}], str(TMP / "w_rep_o"))

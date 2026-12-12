@@ -105,6 +105,15 @@ def profile():
 
 def signed_only(): return profile() == "friends"
 
+def publisher_key():
+    """True when this copy trusts a publisher key (update_trust.py). Then the app's own repository is followed through
+    its signed releases only, in every profile; an unsigned branch is no longer installed from it."""
+    try:
+        import update_verify as uv
+        return bool(uv.trusted_keys())
+    except Exception:
+        return False
+
 UNSIGNED_REFUSED = ("This update is not signed by the publisher, so it is not installed. This build installs only signed versions: "
                     "a zip is not trusted because of its name or the place it came from. Ask whoever gave you the app for the signed release.")
 NO_SIGNED_RELEASE = ("No signed version is published at the place for updates yet. This build installs only versions signed by the publisher; nothing was changed.")
@@ -279,7 +288,9 @@ def find_update(source, current):
         if not _repo_ok(repo): raise UpdateError("the place for updates must be written as github:owner/repository")
         _REPO[0] = repo
         _allowed("update_check")                             # local-only mode, or update checks switched off: nothing is asked
-        if signed_only(): return _signed_github(repo, api, current)      # the branch of a repository carries no signature: never offered here
+        # The branch of a repository carries no signature: never offered to a 'friends' build, and not to the owner's copy
+        # either once this copy holds a publisher key - then it updates from signed releases only, like everyone else.
+        if signed_only() or publisher_key(): return _signed_github(repo, api, current)
         if not TOKEN:
             # A public repository is read as plain files, not through GitHub's API: the API allows only 60 requests an hour for a
             # whole network, which several people in one university would use up between them.
