@@ -58,7 +58,7 @@ LabTalk commands and writes the worksheets). What could only be checked in real 
 | `tests/test_security_ai_disclosure.py` | 82 | 0 |  |
 | `tests/test_security_imports.py` | 172 | 0 |  |
 | `tests/test_security_net.py` | 93 | 0 |  |
-| `tests/test_security_update.py` | 79 | 0 |  |
+| `tests/test_security_update.py` | 85 | 0 |  |
 | `tests/test_session_basics.py` | 66 | 0 |  |
 | `tests/test_shell_layout.py` | 42 | 0 |  |
 | `tests/test_starthere.py` | 15 | 0 | runs the desktop-workflow suite of `test_workbench_ui.py` (kept as an entry point) |
@@ -84,7 +84,7 @@ LabTalk commands and writes the worksheets). What could only be checked in real 
 | `tests/test_xrd_window_origin.py` | 10 | 0 |  |
 | `tests/test_zoom_pen.py` | 24 | 0 |  |
 | `xrd_scan_generator/tests/test_engine.py` | 26 | 0 |  |
-| **Total** | **2715** | **0** | 53 files |
+| **Total** | **2721** | **0** | 53 files |
 
 The updater's own regression (`self_update.check`, the new program against 5.56.0): **the same Origin commands for 10 of 10 example files.**
 `tools/check_banned.py --all`: clean.

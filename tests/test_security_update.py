@@ -406,6 +406,25 @@ pem = (kd / "TEST_ONLY_private_key.pem").read_bytes(); pubinfo = json.loads((kd 
 secret_body = pem.decode().splitlines()[1]
 check("sign_release gen-test-key: a throw-away pair with a TEST- id and a loud warning; the private key is not printed", rc == 0 and pubinfo["key_id"].startswith("TEST-") and "NOT FOR RELEASES" in out.getvalue() and secret_body not in out.getvalue())
 check("... and it refuses to write a key inside the repository", raised(lambda: SR.gen_test_key(ROOT / "tools" / "keys_never"), SystemExit) is not None and not (ROOT / "tools" / "keys_never").exists())
+# the production key pair, made by the publisher: private key only in the file asked for, only the public line printed
+out = io.StringIO(); nk = TMP / "owner_keys" / "release_key.pem"
+with contextlib.redirect_stdout(out): rc = SR.main(["new-key", "--out", str(nk), "--key-id", "ops-release-synthetic"])
+nk_body = nk.read_bytes().decode().splitlines()[1] if nk.exists() else "missing"
+pub_line = next((l for l in out.getvalue().splitlines() if '"ops-release-synthetic"' in l), "")
+k_ = SR.load_private_key(str(nk)) if nk.exists() else None
+check("sign_release new-key: the private key goes only into the file asked for; the public line for update_trust.py is printed, the private key is not",
+      rc == 0 and nk.exists() and nk_body not in out.getvalue() and k_ is not None and SR.public_b64(k_) in pub_line, out.getvalue())
+if os.name != "nt": check("... the key file is readable by its owner only", (nk.stat().st_mode & 0o077) == 0, oct(nk.stat().st_mode))
+before_ = nk.read_bytes()
+check("... an existing key file is never overwritten", raised(lambda: SR.new_key(nk), SystemExit) is not None and nk.read_bytes() == before_)
+check("... never inside the repository", raised(lambda: SR.new_key(ROOT / "tools" / "never_key.pem"), SystemExit) is not None and not (ROOT / "tools" / "never_key.pem").exists())
+check("... and never with a TEST- id or an id the app would refuse", raised(lambda: SR.new_key(TMP / "k2.pem", "TEST-x"), SystemExit) is not None and raised(lambda: SR.new_key(TMP / "k3.pem", "bad id/.."), SystemExit) is not None and not (TMP / "k2.pem").exists())
+os.environ["OPS_RELEASE_SIGNING_KEY_PASSWORD"] = "synthetic-pass"
+try:
+    kid_, pw_file, pw_pub = SR.new_key(TMP / "pw_key.pem", "ops-release-pw")
+    check("... with OPS_RELEASE_SIGNING_KEY_PASSWORD the key file is encrypted, and signing reads it with that password", b"ENCRYPTED" in pw_file.read_bytes() and SR.public_b64(SR.load_private_key(str(pw_file))) == pw_pub)
+finally:
+    os.environ.pop("OPS_RELEASE_SIGNING_KEY_PASSWORD", None)
 cli = TMP / "cli"; cli.mkdir(); zc = zip_of(program(TMP / "src" / "cli", "3.1.0"), cli / "Synthetic_Release_3.1.0.zip"); out = io.StringIO()
 with contextlib.redirect_stdout(out):
     rc1 = SR.main(["make-manifest", zc, "--version", "3.1.0", "--key-id", pubinfo["key_id"], "--platform", PLAT])

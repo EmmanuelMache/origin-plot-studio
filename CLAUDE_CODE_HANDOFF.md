@@ -4,7 +4,12 @@ Read this file first. It says what exists in the code now, not what is intended.
 
 ## 1. Summary
 
-* App version: **5.59.20** (branch `upgrade-v2`; `main` is the published branch the updater reads).
+* App version: **5.59.20**
+
+**Releases (owner's decision, 12 December 2026): nothing is pushed to `main` or to the branches the app updates from.**
+Every change goes to its own branch and a pull request that the owner reviews and merges. Installed copies are to
+accept only updates signed with the owner's key (`origin_plot_app/update_trust.py`, `tools/sign_release.py new-key`,
+`docs/RELEASE_PROCESS.md` "Owner setup, once"). The private key never enters a repository, a chat or a cloud session. (branch `upgrade-v2`; `main` is the published branch the updater reads).
 * Built and run on: Linux container, Python 3.12, PySide6 (offscreen), matplotlib, pandas, numpy, scipy, openpyxl.
   **Origin not available. Windows not available.**
 * This round: publishing hygiene (no user data in the repository, private folder, privacy check before every commit);
