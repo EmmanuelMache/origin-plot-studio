@@ -15,6 +15,10 @@
           (Help > 'Install an update from a zip file' accepts it).
     python tools/sign_release.py public-key --private-key-file <path> [--key-id NAME]
           prints the PUBLIC half as the line to paste into origin_plot_app/update_trust.py. Prints nothing private.
+    python tools/sign_release.py new-key --out <path outside the repository> [--key-id NAME]
+          ONCE, on the publisher's own computer: makes the production key pair. The private key goes into that file
+          (never over an existing file, never inside the repository; protected with a password when the environment
+          variable OPS_RELEASE_SIGNING_KEY_PASSWORD is set). Only the PUBLIC line for update_trust.py is printed.
     python tools/sign_release.py gen-test-key <folder>
           FOR TESTS ONLY: writes a throw-away key pair (key id TEST-...). The app refuses TEST- keys outside the tests.
 
@@ -124,6 +128,27 @@ def gen_test_key(folder):
     return kid, priv, public_b64(key)
 
 
+def new_key(out, key_id=None):
+    """The production key pair, made on the publisher's own computer. The private key is written to `out` only: never
+    inside this repository, never over a file that exists, never printed. Returns (key id, file, public key)."""
+    Ed25519PrivateKey, serialization = _crypto()
+    out = Path(out).expanduser().resolve()
+    if out == ROOT or ROOT in out.parents: raise SystemExit("The private key is never written inside the repository. Choose a folder outside it (for example in your user folder).")
+    if out.exists(): raise SystemExit(f"{out} exists already: it is not overwritten (a second key would lock out the first). Choose another name.")
+    kid = key_id or "ops-release-" + datetime.date.today().strftime("%Y") + "a"
+    import re
+    if kid.upper().startswith("TEST-") or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", kid):           # the rule of update_verify.check_fields
+        raise SystemExit(f"'{kid}' cannot be the id of a production key.")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    key = Ed25519PrivateKey.generate(); pw = os.environ.get(ENV_KEY + "_PASSWORD")
+    enc = serialization.BestAvailableEncryption(pw.encode("utf-8")) if pw else serialization.NoEncryption()
+    data = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, enc)
+    fd = os.open(str(out), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try: os.write(fd, data)
+    finally: os.close(fd)
+    return kid, out, public_b64(key)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Make, sign and check the manifest of a release of Origin Plot Studio.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -134,6 +159,7 @@ def main(argv=None):
     a = sub.add_parser("bundle"); a.add_argument("folder"); a.add_argument("--out", default="")
     a = sub.add_parser("public-key"); a.add_argument("--private-key-file", default=""); a.add_argument("--key-id", default="")
     a = sub.add_parser("gen-test-key"); a.add_argument("folder")
+    a = sub.add_parser("new-key"); a.add_argument("--out", required=True); a.add_argument("--key-id", default="")
     args = ap.parse_args(argv)
     try:
         if args.cmd == "make-manifest":
@@ -159,6 +185,12 @@ def main(argv=None):
             kid = args.key_id or "ops-release-" + datetime.date.today().strftime("%Y") + "a"
             print("Paste this line into TRUSTED_KEYS of origin_plot_app/update_trust.py (it is the PUBLIC key; the private key stays with you):")
             print(f'    "{kid}": "{public_b64(key)}",')
+        elif args.cmd == "new-key":
+            kid, priv, pub = new_key(args.out, args.key_id or None)
+            print(f"Your PRIVATE signing key is in {priv}" + ("  (protected with your password)" if os.environ.get(ENV_KEY + "_PASSWORD") else "  (no password: keep the file safe)"))
+            print("Keep it to yourself: never put it in the repository, a message, a chat or a cloud session. Make a backup copy (a USB stick or a password manager).")
+            print("Paste this line into TRUSTED_KEYS of origin_plot_app/update_trust.py, or send it to whoever prepares the pull request (it is the PUBLIC key, safe to share):")
+            print(f'    "{kid}": "{pub}",')
         elif args.cmd == "gen-test-key":
             kid, priv, pub = gen_test_key(args.folder)
             print("=" * 78 + "\nTEST KEY - NOT FOR RELEASES. Never sign a published release with it, never add it to\nupdate_trust.py, never commit it. The app refuses 'TEST-' keys outside its tests.\n" + "=" * 78)

@@ -11,6 +11,27 @@ Nobody is ever asked to switch off Windows Defender, SmartScreen, certificate (T
 of the operating system - not to build, not to install, not to update. If a step seems to need that, the step is
 wrong; stop and fix the step.
 
+## Owner setup, once (the secure way: reviewed pull requests and signed updates)
+
+Decided by the owner on 12 December 2026. Coding agents and the scheduled review never push to `main`; installed
+copies end up accepting only updates signed with the owner's key.
+
+1. **GitHub account:** two-factor login on.
+2. **Protect `main`** (Settings > Branches > Add rule for `main`): require a pull request before merging; require the
+   status check `CI`; do not allow force pushes or deletion; tick "Do not allow bypassing the above settings". The same
+   rule for `upgrade-v2` and `integrate/project-workbench`, or delete those branches.
+3. **The signing key, on your own computer** (in the app's folder, with the app's Python, which has `cryptography`):
+
+       python tools/sign_release.py new-key --out "%USERPROFILE%\ops_keys\release_signing_key.pem"
+
+   Set `OPS_RELEASE_SIGNING_KEY_PASSWORD` first to protect the file with a password. Keep a backup copy offline. The
+   command prints one PUBLIC line: paste it into `TRUSTED_KEYS` in `origin_plot_app/update_trust.py` in a pull
+   request, or send that line (only that line) to whoever prepares the pull request.
+4. **Signing a release:** steps 4 to 7 below, or the workflow `release.yml` with the key in the protected environment
+   `release` (yourself as required reviewer).
+5. **Your own copy:** once the first signed release is out, install it (its build carries the `friends` profile:
+   only signed updates are installed; unsigned ones are refused).
+
 ## The steps
 
 Run everything from the top of the repository, on the commit that is to be released.
